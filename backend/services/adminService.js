@@ -1,4 +1,6 @@
 
+"use strict";
+
 const { pool } = require("../config/database");
 
 // Xavfsiz sahifalash
@@ -20,7 +22,7 @@ function normalizePagination(page = 1, limit = 20) {
   };
 }
 
-// Admin dashboard
+// Admin dashboard statistikasi
 async function getAdminDashboard() {
   const result = await pool.query(
     `SELECT
@@ -28,19 +30,19 @@ async function getAdminDashboard() {
         WHERE role = 'student')::int AS total_students,
 
        (SELECT COUNT(*) FROM users
-        WHERE role = 'student' AND is_active = TRUE)::int
-        AS active_students,
+        WHERE role = 'student'
+          AND is_active = TRUE)::int AS active_students,
 
        (SELECT COUNT(*) FROM subscriptions
         WHERE status = 'active'
-        AND end_date >= CURRENT_DATE)::int
-        AS active_subscriptions,
+          AND end_date >= CURRENT_DATE)::int
+          AS active_subscriptions,
 
        (SELECT COUNT(*) FROM activation_codes
         WHERE used_at IS NULL
-        AND revoked_at IS NULL
-        AND (expires_at IS NULL OR expires_at > NOW()))::int
-        AS unused_codes,
+          AND revoked_at IS NULL
+          AND (expires_at IS NULL OR expires_at > NOW()))::int
+          AS unused_codes,
 
        (SELECT COUNT(*) FROM courses)::int AS total_courses,
 
@@ -49,15 +51,15 @@ async function getAdminDashboard() {
        (SELECT COUNT(*) FROM tests)::int AS total_tests,
 
        (SELECT COUNT(*) FROM test_attempts)::int
-        AS total_test_attempts,
+          AS total_test_attempts,
 
        (SELECT COUNT(*) FROM writing_submissions
         WHERE status = 'pending')::int
-        AS pending_writing_reviews,
+          AS pending_writing_reviews,
 
        (SELECT COUNT(*) FROM speaking_submissions
         WHERE status = 'pending')::int
-        AS pending_speaking_reviews`
+          AS pending_speaking_reviews`
   );
 
   return result.rows[0];
@@ -73,33 +75,34 @@ async function getStudents({
 } = {}) {
   const pagination = normalizePagination(page, limit);
 
-  const conditions = ["role = 'student'"];
+  const conditions = ["u.role = 'student'"];
   const values = [];
 
-  if (search && String(search).trim()) {
-    values.push(`%${String(search).trim()}%`);
+  if (typeof search === "string" && search.trim()) {
+    values.push(`%${search.trim()}%`);
+
     conditions.push(
-      `(name ILIKE $${values.length}
-        OR email ILIKE $${values.length})`
+      `(u.name ILIKE $${values.length}
+        OR u.email ILIKE $${values.length})`
     );
   }
 
-  if (level && String(level).trim()) {
-    values.push(String(level).trim());
-    conditions.push(`level = $${values.length}`);
+  if (typeof level === "string" && level.trim()) {
+    values.push(level.trim());
+    conditions.push(`u.level = $${values.length}`);
   }
 
   if (status === "active") {
-    conditions.push("is_active = TRUE");
+    conditions.push("u.is_active = TRUE");
   } else if (status === "inactive") {
-    conditions.push("is_active = FALSE");
+    conditions.push("u.is_active = FALSE");
   }
 
   const where = `WHERE ${conditions.join(" AND ")}`;
 
   const countResult = await pool.query(
     `SELECT COUNT(*)::int AS total
-     FROM users
+     FROM users u
      ${where}`,
     values
   );
@@ -112,15 +115,32 @@ async function getStudents({
 
   const result = await pool.query(
     `SELECT
-       id,
-       name,
-       email,
-       level,
-       is_active,
-       created_at
-     FROM users
+       u.id,
+       u.name,
+       u.email,
+       u.level,
+       u.is_active,
+       u.created_at AS "createdAt",
+
+       (
+         SELECT jsonb_build_object(
+           'id', s.id,
+           'plan', s.plan,
+           'status', s.status,
+           'startDate', s.start_date,
+           'endDate', s.end_date
+         )
+         FROM subscriptions s
+         WHERE s.user_id = u.id
+         ORDER BY s.created_at DESC, s.id DESC
+         LIMIT 1
+       ) AS subscription
+
+     FROM users u
      ${where}
-     ORDER BY created_at DESC, id DESC
+
+     ORDER BY u.created_at DESC, u.id DESC
+
      LIMIT $${values.length + 1}
      OFFSET $${values.length + 2}`,
     queryValues
@@ -137,7 +157,7 @@ async function getStudents({
   };
 }
 
-// O'quvchi tafsilotlari
+// Bitta o'quvchi haqida to'liq ma'lumot
 async function getStudentDetails(studentId) {
   const studentResult = await pool.query(
     `SELECT
@@ -148,7 +168,9 @@ async function getStudentDetails(studentId) {
        is_active,
        created_at
      FROM users
-     WHERE id = $1 AND role = 'student'`,
+     WHERE id = $1
+       AND role = 'student'
+     LIMIT 1`,
     [studentId]
   );
 
@@ -165,7 +187,7 @@ async function getStudentDetails(studentId) {
        end_date
      FROM subscriptions
      WHERE user_id = $1
-     ORDER BY created_at DESC
+     ORDER BY created_at DESC, id DESC
      LIMIT 1`,
     [studentId]
   );
@@ -173,9 +195,11 @@ async function getStudentDetails(studentId) {
   const progressResult = await pool.query(
     `SELECT
        COUNT(*)::int AS lessons_started,
+
        COUNT(*) FILTER (
          WHERE completed = TRUE
        )::int AS lessons_completed
+
      FROM learning_progress
      WHERE user_id = $1`,
     [studentId]
