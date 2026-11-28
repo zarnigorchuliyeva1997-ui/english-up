@@ -4,6 +4,7 @@
 const { pool } = require("../config/database");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 
 // =========================================
 // TOKEN CONFIGURATION
@@ -65,65 +66,26 @@ function normalizeEmail(email) {
 }
 
 // =========================================
-// VALIDATE REGISTRATION DATA
-// =========================================
-
-function validateRegistration({ name, email, password } = {}) {
-  if (
-    typeof name !== "string" ||
-    typeof password !== "string"
-  ) {
-    throw new Error("Name, email and password are required");
-  }
-
-  const normalizedName = name.trim();
-
-  if (
-    normalizedName.length < 2 ||
-    normalizedName.length > 100
-  ) {
-    throw new Error(
-      "Name must be between 2 and 100 characters"
-    );
-  }
-
-  if (
-    password.length < 8 ||
-    password.length > 128
-  ) {
-    throw new Error(
-      "Password must be between 8 and 128 characters"
-    );
-  }
-
-  const passwordBytes = Buffer.byteLength(password, "utf8");
-
-  if (passwordBytes > 72) {
-    throw new Error(
-      "Password must not exceed 72 UTF-8 bytes"
-    );
-  }
-
-  return {
-    name: normalizedName,
-    email: normalizeEmail(email),
-    password
-  };
-}
-
-// =========================================
-// REGISTER USER
+// REGISTER USER — EMAIL ONLY
 // =========================================
 
 async function registerUser(data = {}) {
-  const validated = validateRegistration(data);
+  const email = normalizeEmail(data.email);
 
   getJwtSecret();
 
+  // Hozircha email tasdiqlash keyingi bosqichga qoldirilgan.
+  // Ma'lumotlar bazasidagi majburiy password_hash ustuni
+  // uchun tasodifiy, foydalanuvchiga noma'lum hash yaratiladi.
+  const temporaryPassword = crypto.randomBytes(48).toString("hex");
+
   const passwordHash = await bcrypt.hash(
-    validated.password,
+    temporaryPassword,
     12
   );
+
+  // Hozircha ism kiritilmagani sababli email nomi ishlatiladi.
+  const name = email.split("@")[0].slice(0, 100);
 
   try {
     const result = await pool.query(
@@ -143,8 +105,8 @@ async function registerUser(data = {}) {
         is_active,
         created_at`,
       [
-        validated.name,
-        validated.email,
+        name,
+        email,
         passwordHash
       ]
     );
@@ -172,14 +134,6 @@ async function registerUser(data = {}) {
 // =========================================
 
 async function loginUser({ email, password } = {}) {
-  if (
-    typeof password !== "string" ||
-    password.length === 0 ||
-    password.length > 1024
-  ) {
-    throw new Error("Email and password are required");
-  }
-
   const normalizedEmail = normalizeEmail(email);
 
   getJwtSecret();
@@ -206,12 +160,25 @@ async function loginUser({ email, password } = {}) {
     throw new Error("Invalid email or password");
   }
 
-  const passwordMatches = await bcrypt.compare(
-    password,
-    user.password_hash
-  );
+  // Administrator uchun eski parol himoyasi saqlanadi.
+  if (user.role === "admin") {
+    if (
+      typeof password !== "string" ||
+      password.length === 0 ||
+      password.length > 1024
+    ) {
+      throw new Error("Email and password are required");
+    }
 
-  if (!passwordMatches) {
+    const passwordMatches = await bcrypt.compare(
+      password,
+      user.password_hash
+    );
+
+    if (!passwordMatches) {
+      throw new Error("Invalid email or password");
+    }
+  } else if (user.role !== "student") {
     throw new Error("Invalid email or password");
   }
 
