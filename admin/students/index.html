@@ -6,11 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#7047eb">
 
-    <title>Students | English Up Admin</title>
+    <title>O‘quvchilar | English Up Admin</title>
 
     <link rel="stylesheet" href="../style.css">
     <link rel="stylesheet" href="./style.css">
 </head>
+
 <body>
 
 <div class="admin-layout">
@@ -26,7 +27,7 @@
 
         <nav class="sidebar-nav">
             <a href="../index.html">Dashboard</a>
-            <a href="./index.html" class="active">Students</a>
+            <a href="./index.html" class="active" aria-current="page">Students</a>
             <a href="../subscriptions/index.html">Subscriptions</a>
             <a href="../activation-codes/index.html">Activation Codes</a>
             <a href="../courses/index.html">Courses</a>
@@ -55,8 +56,17 @@
             </div>
 
             <div class="topbar-actions">
-                <button id="notificationButton" type="button">🔔</button>
-                <button id="logoutButton" type="button">Chiqish</button>
+                <button
+                    id="notificationButton"
+                    type="button"
+                    aria-label="Bildirishnomalar"
+                >
+                    🔔
+                </button>
+
+                <button id="logoutButton" type="button">
+                    Chiqish
+                </button>
             </div>
         </header>
 
@@ -65,10 +75,16 @@
             <div class="students-heading">
                 <div>
                     <h1>O‘quvchilar</h1>
-                    <p>English Up platformasidagi o‘quvchilar</p>
+                    <p>
+                        English Up platformasidagi o‘quvchilar
+                    </p>
                 </div>
 
-                <button class="students-button" id="refreshStudents" type="button">
+                <button
+                    class="students-button"
+                    id="refreshStudents"
+                    type="button"
+                >
                     ↻ Yangilash
                 </button>
             </div>
@@ -95,22 +111,41 @@
             <div class="students-panel">
 
                 <div class="students-tools">
+
                     <input
                         type="search"
                         id="studentSearch"
                         placeholder="Ism yoki Gmail orqali qidirish..."
+                        aria-label="O‘quvchini qidirish"
                     >
 
-                    <select id="studentFilter">
-                        <option value="all">Barcha o‘quvchilar</option>
-                        <option value="active">Faol obuna</option>
-                        <option value="expired">Obunasi tugagan</option>
-                        <option value="none">Obunasi yo‘q</option>
+                    <select
+                        id="studentFilter"
+                        aria-label="Obuna holati bo‘yicha filtrlash"
+                    >
+                        <option value="all">
+                            Barcha o‘quvchilar
+                        </option>
+
+                        <option value="active">
+                            Faol obuna
+                        </option>
+
+                        <option value="expired">
+                            Obunasi tugagan
+                        </option>
+
+                        <option value="none">
+                            Obunasi yo‘q
+                        </option>
                     </select>
+
                 </div>
 
                 <div class="students-table-wrap">
+
                     <table class="students-table">
+
                         <thead>
                             <tr>
                                 <th>O‘quvchi</th>
@@ -125,15 +160,18 @@
                         <tbody id="studentsTableBody">
                             <tr>
                                 <td colspan="6" class="students-empty">
-                                    Hozircha o‘quvchilar ma’lumoti mavjud emas.
+                                    Ma’lumotlar yuklanmoqda...
                                 </td>
                             </tr>
                         </tbody>
+
                     </table>
+
                 </div>
 
                 <p class="students-note">
-                    Ma’lumotlar hozircha ushbu brauzerda saqlanadigan lokal rejimda ishlaydi.
+                    O‘quvchilar ma’lumotlari serverdagi PostgreSQL
+                    bazasidan yuklanadi.
                 </p>
 
             </div>
