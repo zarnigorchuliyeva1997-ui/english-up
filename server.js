@@ -1,12 +1,18 @@
+"use strict";
 
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
+const jwt = require("jsonwebtoken");
 
 const {
   testDatabase,
   closeDatabase
 } = require("./backend/config/database");
+
+const authenticateToken = require("./backend/middleware/auth");
+const requireSubscription = require("./backend/middleware/requireSubscription");
+const requireAdmin = require("./backend/middleware/admin");
 
 const app = express();
 
@@ -33,10 +39,7 @@ app.use(cors({
 
     const normalizedOrigin = origin.replace(/\/+$/, "");
 
-    callback(
-      null,
-      allowedOrigins.includes(normalizedOrigin)
-    );
+    callback(null, allowedOrigins.includes(normalizedOrigin));
   },
   credentials: true,
   methods: [
@@ -68,11 +71,11 @@ app.use(express.urlencoded({
 }));
 
 // =========================================
-// API HEALTH
+// PUBLIC HEALTH ROUTES
 // =========================================
 
 app.get("/api/health", (req, res) => {
-  res.json({
+  return res.json({
     success: true,
     status: "online",
     service: "English Up API",
@@ -80,15 +83,11 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// =========================================
-// DATABASE HEALTH
-// =========================================
-
 app.get("/api/health/database", async (req, res) => {
   try {
     const result = await testDatabase();
 
-    res.json({
+    return res.json({
       success: true,
       database: "connected",
       time: result.current_time,
@@ -100,12 +99,66 @@ app.get("/api/health/database", async (req, res) => {
       error.message
     );
 
-    res.status(503).json({
+    return res.status(503).json({
       success: false,
       database: "disconnected",
       message: "PostgreSQL connection failed"
     });
   }
+});
+
+// =========================================
+// API AUTHORIZATION
+// =========================================
+
+// Obunasiz ham ishlashi kerak bo'lgan API yo'llari.
+const publicApiPaths = [
+  "/api/health",
+  "/api/health/database",
+  "/api/auth",
+  "/api/activation-codes/check"
+];
+
+// Faqat login talab qiladigan, lekin obuna
+// talab qilmaydigan API yo'llari.
+const authenticatedWithoutSubscription = [
+  "/api/activation-codes/redeem",
+  "/api/subscriptions/me"
+];
+
+function matchesPath(pathname, route) {
+  return pathname === route ||
+    pathname.startsWith(route + "/");
+}
+
+app.use("/api", (req, res, next) => {
+  const requestPath = req.path;
+  const fullPath = "/api" + requestPath;
+
+  const isPublic = publicApiPaths.some(route =>
+    matchesPath(fullPath, route)
+  );
+
+  if (isPublic) {
+    return next();
+  }
+
+  return authenticateToken(req, res, next);
+});
+
+app.use("/api", (req, res, next) => {
+  const fullPath = "/api" + req.path;
+
+  const noSubscriptionRequired =
+    authenticatedWithoutSubscription.some(route =>
+      matchesPath(fullPath, route)
+    );
+
+  if (noSubscriptionRequired) {
+    return next();
+  }
+
+  return requireSubscription(req, res, next);
 });
 
 // =========================================
@@ -141,6 +194,7 @@ app.use("/api/security", require("./backend/routes/security"));
 
 app.use("/api/speaking", require("./backend/routes/speaking"));
 app.use("/api/statistics", require("./backend/routes/statistics"));
+
 app.use(
   "/api/subscriptions",
   require("./backend/routes/subscriptions")
@@ -151,19 +205,162 @@ app.use("/api/vocabulary", require("./backend/routes/vocabulary"));
 app.use("/api/writing", require("./backend/routes/writing"));
 
 // =========================================
+// FRONTEND PAGE ACCESS CONTROL
+// =========================================
+
+const publicPages = new Set([
+  "/",
+  "/login.html",
+  "/admin/login",
+  "/admin/login/",
+  "/admin/login/index.html"
+]);
+
+function getRequestToken(req) {
+  const authorization = req.headers.authorization;
+
+  if (
+    typeof authorization === "string" &&
+    authorization.startsWith("Bearer ")
+  ) {
+    return authorization.slice(7).trim();
+  }
+
+  const cookieHeader = req.headers.cookie || "";
+
+  for (const item of cookieHeader.split(";")) {
+    const separator = item.indexOf("=");
+
+    if (separator === -1) {
+      continue;
+    }
+
+    const name = item.slice(0, separator).trim();
+
+    if (name !== "eu_session") {
+      continue;
+    }
+
+    try {
+      return decodeURIComponent(
+        item.slice(separator + 1).trim()
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+function verifyPageUser(req) {
+  const token = getRequestToken(req);
+  const secret = process.env.JWT_SECRET;
+
+  if (!token || !secret) {
+    return null;
+  }
+
+  try {
+    const decoded = jwt.verify(token, secret, {
+      algorithms: ["HS256"]
+    });
+
+    if (
+      !decoded ||
+      !decoded.id ||
+      !["student", "admin"].includes(decoded.role)
+    ) {
+      return null;
+    }
+
+    return {
+      id: decoded.id,
+      role: decoded.role
+    };
+  } catch {
+    return null;
+  }
+}
+
+// =========================================
+// PAGE PROTECTION
+// =========================================
+
+app.use(async (req, res, next) => {
+  if (
+    req.method !== "GET" &&
+    req.method !== "HEAD"
+  ) {
+    return next();
+  }
+
+  const pathname = req.path;
+
+  if (publicPages.has(pathname)) {
+    return next();
+  }
+
+  // HTML sahifalar himoyalanadi.
+  if (!pathname.toLowerCase().endsWith(".html")) {
+    return next();
+  }
+
+  const user = verifyPageUser(req);
+
+  if (!user) {
+    return res.redirect(302, "/login.html");
+  }
+
+  req.user = user;
+
+  // Admin sahifalari faqat administrator uchun.
+  if (
+    pathname.startsWith("/admin/") ||
+    pathname === "/admin.html"
+  ) {
+    if (user.role !== "admin") {
+      return res.status(403).send(
+        "Bu sahifaga kirish uchun administrator huquqi kerak."
+      );
+    }
+
+    return next();
+  }
+
+  // Admin obuna tekshiruvidan ozod.
+  if (user.role === "admin") {
+    return next();
+  }
+
+  // O'quvchi sahifalari uchun faol obuna shart.
+  try {
+    await requireSubscription(req, res, next);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// =========================================
 // FRONTEND ROUTES
 // =========================================
 
 app.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "login.html"));
+  return res.sendFile(
+    path.join(__dirname, "login.html")
+  );
 });
 
 app.get("/login.html", (req, res) => {
-  res.sendFile(path.join(__dirname, "login.html"));
+  return res.sendFile(
+    path.join(__dirname, "login.html")
+  );
 });
 
 app.get("/index.html", (req, res) => {
-  res.sendFile(path.join(__dirname, "index.html"));
+  return res.sendFile(
+    path.join(__dirname, "index.html")
+  );
 });
 
 // =========================================
@@ -280,7 +477,7 @@ app.use((req, res, next) => {
     });
   }
 
-  next();
+  return next();
 });
 
 // =========================================
@@ -313,7 +510,7 @@ app.use(express.static(__dirname, {
 // =========================================
 
 app.use((req, res) => {
-  res.status(404).json({
+  return res.status(404).json({
     success: false,
     message: "API endpoint or file not found"
   });
@@ -346,7 +543,7 @@ app.use((error, req, res, next) => {
         ? error.status
         : 500;
 
-  res.status(statusCode).json({
+  return res.status(statusCode).json({
     success: false,
     message: statusCode >= 500
       ? "Internal server error"
@@ -379,13 +576,15 @@ const server = app.listen(PORT, "0.0.0.0", () => {
 let isShuttingDown = false;
 
 async function shutdown(signal) {
-  if (isShuttingDown) return;
+  if (isShuttingDown) {
+    return;
+  }
 
   isShuttingDown = true;
 
   console.log(`${signal} received. Closing server...`);
 
-  server.close(async (error) => {
+  server.close(async error => {
     if (error) {
       console.error(
         "HTTP server shutdown error:",
