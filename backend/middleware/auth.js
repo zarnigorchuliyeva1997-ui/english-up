@@ -5,7 +5,7 @@ const jwt = require("jsonwebtoken");
 const SESSION_COOKIE_NAME = "eu_session";
 
 function getTokenFromRequest(req) {
-  // 1. Avval Authorization: Bearer token tekshiriladi.
+  // 1. Authorization Bearer token.
   const authorization = req.headers.authorization;
 
   if (
@@ -20,7 +20,7 @@ function getTokenFromRequest(req) {
     }
   }
 
-  // 2. Brauzer sahifalar uchun yuboradigan HttpOnly cookie tekshiriladi.
+  // 2. Brauzer cookie orqali yuboradigan token.
   const cookieHeader = req.headers.cookie;
 
   if (typeof cookieHeader === "string" && cookieHeader.length > 0) {
