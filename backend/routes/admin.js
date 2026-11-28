@@ -1,4 +1,6 @@
 
+"use strict";
+
 const express = require("express");
 const router = express.Router();
 
@@ -6,20 +8,30 @@ const { pool } = require("../config/database");
 
 const {
   getAdminDashboard,
-  getStudents
+  getStudents,
+  getStudentDetails
 } = require("../services/adminService");
 
 const authenticateToken = require("../middleware/auth");
 const requireAdmin = require("../middleware/admin");
 
-// Barcha admin API yo‘llarini himoyalash
+// Barcha admin API yo'llarini himoyalash
 router.use(authenticateToken, requireAdmin);
 
-// ADMIN PROFILINI TEKSHIRISH
+// =========================================
+// ADMIN PROFILI
+// =========================================
+
 router.get("/me", async (req, res, next) => {
   try {
     const result = await pool.query(
-      `SELECT id, name, email, role, is_active, created_at
+      `SELECT
+         id,
+         name,
+         email,
+         role,
+         is_active,
+         created_at
        FROM users
        WHERE id = $1
          AND role = 'admin'
@@ -35,7 +47,7 @@ router.get("/me", async (req, res, next) => {
       });
     }
 
-    res.json({
+    return res.json({
       success: true,
       user: result.rows[0]
     });
@@ -44,12 +56,15 @@ router.get("/me", async (req, res, next) => {
   }
 });
 
+// =========================================
 // ADMIN DASHBOARD
+// =========================================
+
 router.get("/dashboard", async (req, res, next) => {
   try {
     const statistics = await getAdminDashboard();
 
-    res.json({
+    return res.json({
       success: true,
       statistics
     });
@@ -58,15 +73,37 @@ router.get("/dashboard", async (req, res, next) => {
   }
 });
 
-// O‘QUVCHILAR RO‘YXATI
+// =========================================
+// O'QUVCHILAR RO'YXATI
+// =========================================
+
 router.get("/students", async (req, res, next) => {
   try {
+    const page = Number(req.query.page || 1);
+    const limit = Number(req.query.limit || 20);
+
+    if (
+      !Number.isInteger(page) ||
+      page < 1 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid pagination parameters"
+      });
+    }
+
     const result = await getStudents({
-      page: req.query.page,
-      limit: req.query.limit
+      page,
+      limit,
+      search: req.query.search || null,
+      level: req.query.level || null,
+      status: req.query.status || null
     });
 
-    res.json({
+    return res.json({
       success: true,
       students: result.items,
       pagination: {
@@ -75,6 +112,42 @@ router.get("/students", async (req, res, next) => {
         total: result.total,
         totalPages: result.totalPages
       }
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// =========================================
+// BITTA O'QUVCHI MA'LUMOTLARI
+// =========================================
+
+router.get("/students/:id", async (req, res, next) => {
+  try {
+    const studentId = Number(req.params.id);
+
+    if (
+      !Number.isSafeInteger(studentId) ||
+      studentId < 1
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid student ID"
+      });
+    }
+
+    const result = await getStudentDetails(studentId);
+
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: "Student not found"
+      });
+    }
+
+    return res.json({
+      success: true,
+      ...result
     });
   } catch (error) {
     next(error);
