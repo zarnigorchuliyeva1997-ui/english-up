@@ -1,4 +1,3 @@
-
 "use strict";
 
 import {
@@ -18,15 +17,10 @@ function redirectToLogin() {
     window.location.replace(LOGIN_URL);
 }
 
-function showConnectionError() {
-    document.documentElement.style.visibility = "hidden";
+function showError(message) {
+    document.documentElement.style.visibility = "visible";
 
-    let overlay = document.getElementById("adminAuthError");
-
-    if (overlay) return;
-
-    overlay = document.createElement("div");
-    overlay.id = "adminAuthError";
+    const overlay = document.createElement("div");
 
     overlay.style.cssText = [
         "position:fixed",
@@ -35,53 +29,47 @@ function showConnectionError() {
         "display:flex",
         "align-items:center",
         "justify-content:center",
-        "padding:20px",
+        "padding:24px",
         "background:#f5f3ff",
-        "visibility:visible",
         "font-family:Arial,sans-serif"
     ].join(";");
 
     const panel = document.createElement("div");
 
     panel.style.cssText = [
-        "width:100%",
         "max-width:420px",
+        "width:100%",
         "padding:28px",
         "border-radius:16px",
-        "background:#fff",
-        "box-shadow:0 10px 40px rgba(0,0,0,.1)",
-        "text-align:center"
+        "background:white",
+        "text-align:center",
+        "box-shadow:0 8px 30px rgba(0,0,0,.08)"
     ].join(";");
 
-    const heading = document.createElement("h2");
-    heading.textContent = "Server bilan aloqa yo‘q";
+    const title = document.createElement("h2");
+    title.textContent = "Admin tekshiruvi";
 
-    const message = document.createElement("p");
-    message.textContent =
-        "Administrator huquqini tekshirib bo‘lmadi. Xavfsizlik uchun admin panel ochilmadi.";
+    const description = document.createElement("p");
+    description.textContent = message;
 
-    const retry = document.createElement("button");
-    retry.type = "button";
-    retry.textContent = "Qayta tekshirish";
+    const button = document.createElement("button");
+    button.textContent = "Qayta urinish";
 
-    retry.style.cssText = [
+    button.style.cssText = [
         "padding:12px 22px",
         "border:0",
-        "border-radius:9px",
+        "border-radius:8px",
         "background:#7047eb",
-        "color:#fff",
-        "font-size:15px",
+        "color:white",
         "font-weight:bold",
         "cursor:pointer"
     ].join(";");
 
-    retry.addEventListener("click", () => {
-        overlay.remove();
-        checking = false;
-        checkAdminAccess();
+    button.addEventListener("click", () => {
+        window.location.reload();
     });
 
-    panel.append(heading, message, retry);
+    panel.append(title, description, button);
     overlay.appendChild(panel);
     document.body.appendChild(overlay);
 }
@@ -109,21 +97,16 @@ async function checkAdminAccess() {
             cache: "no-store"
         });
 
-        if (
-            response.status === 401 ||
-            response.status === 403
-        ) {
+        const data = await response.json().catch(() => null);
+
+        if (response.status === 401 || response.status === 403) {
             redirectToLogin();
             return;
         }
 
         if (!response.ok) {
-            throw new Error(
-                `Admin tekshiruvi bajarilmadi: ${response.status}`
-            );
+            throw new Error("Server admin huquqini tekshira olmadi.");
         }
-
-        const data = await response.json();
 
         if (
             !data ||
@@ -144,14 +127,11 @@ async function checkAdminAccess() {
         document.documentElement.style.visibility = "visible";
 
     } catch (error) {
-        console.error(
-            "Admin authentication error:",
-            error
-        );
+        console.error("Admin authentication error:", error);
 
-        showConnectionError();
-    } finally {
-        checking = false;
+        showError(
+            "Server bilan aloqa yo‘q. Admin sahifasi tekshiruv tugamaguncha yopiq qoladi."
+        );
     }
 }
 
