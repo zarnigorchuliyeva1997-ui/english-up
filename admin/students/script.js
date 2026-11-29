@@ -5,7 +5,9 @@
     const TOKEN_KEY = "englishUpToken";
     const ADMIN_KEY = "englishUpAdmin";
     const API_URL = "/api/admin/students";
-    const PAGE_SIZE = 50;
+
+    const SERVER_PAGE_SIZE = 100;
+    const DISPLAY_PAGE_SIZE = 50;
 
     const elements = {
         search: document.getElementById("studentSearch"),
@@ -18,9 +20,11 @@
     };
 
     let students = [];
+    let filteredStudents = [];
     let currentPage = 1;
     let totalPages = 1;
     let searchTimer = null;
+    let requestNumber = 0;
 
     function escapeHTML(value) {
         return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -35,6 +39,7 @@
     function redirectToLogin() {
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(ADMIN_KEY);
+
         window.location.replace("/admin/login/index.html");
     }
 
@@ -43,7 +48,9 @@
 
         const date = new Date(value);
 
-        if (Number.isNaN(date.getTime())) return "—";
+        if (Number.isNaN(date.getTime())) {
+            return "—";
+        }
 
         return new Intl.DateTimeFormat("uz-UZ", {
             year: "numeric",
@@ -55,7 +62,10 @@
     function getStatus(student) {
         const subscription = student.subscription;
 
-        if (!subscription || !subscription.endDate) {
+        if (
+            !subscription ||
+            !subscription.endDate
+        ) {
             return "none";
         }
 
@@ -65,10 +75,24 @@
             return "none";
         }
 
-        return endDate >= new Date() &&
+        return (
+            endDate >= new Date() &&
             subscription.status === "active"
+        )
             ? "active"
             : "expired";
+    }
+
+    function showTableMessage(message) {
+        if (!elements.table) return;
+
+        elements.table.innerHTML = `
+            <tr>
+                <td colspan="6" class="students-empty">
+                    ${escapeHTML(message)}
+                </td>
+            </tr>
+        `;
     }
 
     function ensurePagination() {
@@ -78,48 +102,97 @@
 
         if (!pagination) {
             pagination = document.createElement("div");
+
             pagination.id = "studentsPagination";
             pagination.className = "students-pagination";
 
-            elements.table
-                ?.closest(".students-table-wrap")
-                ?.insertAdjacentElement("afterend", pagination);
+            const tableWrap = elements.table?.closest(
+                ".students-table-wrap"
+            );
+
+            if (tableWrap) {
+                tableWrap.insertAdjacentElement(
+                    "afterend",
+                    pagination
+                );
+            }
         }
 
         return pagination;
     }
 
     function updateStatistics() {
+        if (elements.total) {
+            elements.total.textContent = String(
+                students.length
+            );
+        }
+
+        const activeCount = students.filter(
+            student => getStatus(student) === "active"
+        ).length;
+
+        const expiredCount = students.filter(
+            student => getStatus(student) === "expired"
+        ).length;
+
         if (elements.active) {
             elements.active.textContent = String(
-                students.filter(
-                    student => getStatus(student) === "active"
-                ).length
+                activeCount
             );
         }
 
         if (elements.expired) {
             elements.expired.textContent = String(
-                students.filter(
-                    student => getStatus(student) === "expired"
-                ).length
+                expiredCount
             );
         }
     }
 
-    function renderStudents(list) {
+    function applyFilter() {
+        const filter = elements.filter?.value || "all";
+
+        filteredStudents = students.filter(student => {
+            if (filter === "all") {
+                return true;
+            }
+
+            return getStatus(student) === filter;
+        });
+
+        totalPages = Math.max(
+            1,
+            Math.ceil(
+                filteredStudents.length / DISPLAY_PAGE_SIZE
+            )
+        );
+
+        currentPage = Math.min(
+            currentPage,
+            totalPages
+        );
+
+        renderStudents();
+        renderPagination();
+    }
+
+    function renderStudents() {
         if (!elements.table) return;
 
-        if (!list.length) {
-            elements.table.innerHTML = `
-                <tr>
-                    <td colspan="6" class="students-empty">
-                        Qidiruv bo‘yicha o‘quvchi topilmadi.
-                    </td>
-                </tr>
-            `;
+        if (!filteredStudents.length) {
+            showTableMessage(
+                "Tanlangan shart bo‘yicha o‘quvchi topilmadi."
+            );
             return;
         }
+
+        const startIndex =
+            (currentPage - 1) * DISPLAY_PAGE_SIZE;
+
+        const pageStudents = filteredStudents.slice(
+            startIndex,
+            startIndex + DISPLAY_PAGE_SIZE
+        );
 
         const labels = {
             active: "Faol",
@@ -133,43 +206,58 @@
             none: "status-none"
         };
 
-        elements.table.innerHTML = list.map(student => {
-            const status = getStatus(student);
+        elements.table.innerHTML = pageStudents.map(
+            student => {
+                const status = getStatus(student);
 
-            return `
-                <tr>
-                    <td>${escapeHTML(
-                        student.name || "Ism kiritilmagan"
-                    )}</td>
+                return `
+                    <tr>
+                        <td>
+                            ${escapeHTML(
+                                student.name || "Ism kiritilmagan"
+                            )}
+                        </td>
 
-                    <td>${escapeHTML(
-                        student.email || "—"
-                    )}</td>
+                        <td>
+                            ${escapeHTML(student.email || "—")}
+                        </td>
 
-                    <td>${escapeHTML(
-                        formatDate(student.createdAt)
-                    )}</td>
+                        <td>
+                            ${escapeHTML(
+                                formatDate(student.createdAt)
+                            )}
+                        </td>
 
-                    <td>
-                        <span class="student-status ${classes[status]}">
-                            ${labels[status]}
-                        </span>
-                    </td>
+                        <td>
+                            <span class="student-status ${classes[status]}">
+                                ${labels[status]}
+                            </span>
+                        </td>
 
-                    <td>${escapeHTML(
-                        formatDate(student.subscription?.endDate)
-                    )}</td>
+                        <td>
+                            ${escapeHTML(
+                                formatDate(
+                                    student.subscription?.endDate
+                                )
+                            )}
+                        </td>
 
-                    <td>—</td>
-                </tr>
-            `;
-        }).join("");
+                        <td>—</td>
+                    </tr>
+                `;
+            }
+        ).join("");
     }
 
     function renderPagination() {
         const container = ensurePagination();
 
         if (!container) return;
+
+        if (filteredStudents.length <= DISPLAY_PAGE_SIZE) {
+            container.innerHTML = "";
+            return;
+        }
 
         container.innerHTML = `
             <button
@@ -180,7 +268,9 @@
                 Oldingi
             </button>
 
-            <span>${currentPage} / ${totalPages}</span>
+            <span>
+                ${currentPage} / ${totalPages}
+            </span>
 
             <button
                 type="button"
@@ -195,7 +285,8 @@
             ?.addEventListener("click", () => {
                 if (currentPage > 1) {
                     currentPage--;
-                    loadStudents();
+                    renderStudents();
+                    renderPagination();
                 }
             });
 
@@ -203,25 +294,112 @@
             ?.addEventListener("click", () => {
                 if (currentPage < totalPages) {
                     currentPage++;
-                    loadStudents();
+                    renderStudents();
+                    renderPagination();
                 }
             });
     }
 
-    function applyFilter() {
-        const filter = elements.filter?.value || "all";
+    async function fetchStudentsPage(page, search, token) {
+        const params = new URLSearchParams({
+            page: String(page),
+            limit: String(SERVER_PAGE_SIZE)
+        });
 
-        const filtered = students.filter(student =>
-            filter === "all" ||
-            getStatus(student) === filter
+        if (search) {
+            params.set("search", search);
+        }
+
+        const response = await fetch(
+            `${API_URL}?${params.toString()}`,
+            {
+                method: "GET",
+                headers: {
+                    "Accept": "application/json",
+                    "Authorization": `Bearer ${token}`
+                },
+                credentials: "same-origin",
+                cache: "no-store"
+            }
         );
 
-        renderStudents(filtered);
+        const data = await response.json().catch(() => null);
+
+        if (
+            response.status === 401 ||
+            response.status === 403
+        ) {
+            redirectToLogin();
+            throw new Error("Admin sessiyasi tugagan.");
+        }
+
+        if (!response.ok || !data || data.success !== true) {
+            throw new Error(
+                data?.message ||
+                `Server xatosi: ${response.status}`
+            );
+        }
+
+        if (!Array.isArray(data.students)) {
+            throw new Error(
+                "Server o‘quvchilar ro‘yxatini noto‘g‘ri yubordi."
+            );
+        }
+
+        return data;
+    }
+
+    async function loadAllStudents(search, token, thisRequest) {
+        const firstResponse = await fetchStudentsPage(
+            1,
+            search,
+            token
+        );
+
+        if (thisRequest !== requestNumber) {
+            return null;
+        }
+
+        const pagination = firstResponse.pagination || {};
+
+        const totalPagesFromServer = Math.max(
+            1,
+            Number(pagination.totalPages) || 1
+        );
+
+        const allStudents = [
+            ...firstResponse.students
+        ];
+
+        for (
+            let page = 2;
+            page <= totalPagesFromServer;
+            page++
+        ) {
+            if (thisRequest !== requestNumber) {
+                return null;
+            }
+
+            const response = await fetchStudentsPage(
+                page,
+                search,
+                token
+            );
+
+            if (thisRequest !== requestNumber) {
+                return null;
+            }
+
+            allStudents.push(...response.students);
+        }
+
+        return allStudents;
     }
 
     async function loadStudents() {
         if (!elements.table) return;
 
+        const thisRequest = ++requestNumber;
         const token = localStorage.getItem(TOKEN_KEY);
 
         if (!token) {
@@ -229,107 +407,58 @@
             return;
         }
 
+        const search = elements.search?.value?.trim() || "";
+
         if (elements.refresh) {
             elements.refresh.disabled = true;
             elements.refresh.textContent = "Yuklanmoqda...";
         }
 
-        elements.table.innerHTML = `
-            <tr>
-                <td colspan="6" class="students-empty">
-                    Ma’lumotlar yuklanmoqda...
-                </td>
-            </tr>
-        `;
+        showTableMessage(
+            "O‘quvchilar ma’lumotlari yuklanmoqda..."
+        );
 
         try {
-            const params = new URLSearchParams({
-                page: String(currentPage),
-                limit: String(PAGE_SIZE)
-            });
-
-            const search = elements.search?.value?.trim();
-
-            if (search) {
-                params.set("search", search);
-            }
-
-            const response = await fetch(
-                `${API_URL}?${params.toString()}`,
-                {
-                    method: "GET",
-                    headers: {
-                        "Accept": "application/json",
-                        "Authorization": `Bearer ${token}`
-                    },
-                    cache: "no-store"
-                }
+            const result = await loadAllStudents(
+                search,
+                token,
+                thisRequest
             );
 
-            const data = await response.json().catch(() => null);
-
             if (
-                response.status === 401 ||
-                response.status === 403
+                thisRequest !== requestNumber ||
+                result === null
             ) {
-                redirectToLogin();
                 return;
             }
 
-            if (
-                !response.ok ||
-                !data ||
-                data.success !== true
-            ) {
-                throw new Error(
-                    data?.message ||
-                    `Server xatosi: ${response.status}`
-                );
-            }
+            students = result;
 
-            students = Array.isArray(data.students)
-                ? data.students
-                : [];
-
-            const pagination = data.pagination || {};
-
-            totalPages = Math.max(
-                1,
-                Number(pagination.totalPages) || 1
-            );
-
-            currentPage = Math.min(
-                currentPage,
-                totalPages
-            );
-
-            if (elements.total) {
-                const total = Number(pagination.total) || 0;
-
-                elements.total.dataset.total = String(total);
-                elements.total.textContent = String(total);
-            }
+            currentPage = 1;
 
             updateStatistics();
             applyFilter();
-            renderPagination();
 
         } catch (error) {
-            console.error("Students API error:", error);
+            if (thisRequest !== requestNumber) {
+                return;
+            }
 
-            elements.table.innerHTML = `
-                <tr>
-                    <td colspan="6" class="students-empty">
-                        O‘quvchilarni yuklab bo‘lmadi:
-                        ${escapeHTML(error.message)}
-                    </td>
-                </tr>
-            `;
+            console.error(
+                "Students API error:",
+                error
+            );
+
+            showTableMessage(
+                `O‘quvchilarni yuklab bo‘lmadi: ${error.message}`
+            );
 
         } finally {
-            if (elements.refresh) {
-                elements.refresh.disabled = false;
-                elements.refresh.textContent = "↻ Yangilash";
+            if (thisRequest === requestNumber) {
+                if (elements.refresh) {
+                    elements.refresh.disabled = false;
+                    elements.refresh.textContent = "↻ Yangilash";
+                }
             }
         }
     }
@@ -340,12 +469,15 @@
         searchTimer = window.setTimeout(() => {
             currentPage = 1;
             loadStudents();
-        }, 300);
+        }, 350);
     });
 
     elements.filter?.addEventListener(
         "change",
-        applyFilter
+        () => {
+            currentPage = 1;
+            applyFilter();
+        }
     );
 
     elements.refresh?.addEventListener(
