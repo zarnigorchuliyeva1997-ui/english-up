@@ -26,12 +26,6 @@ CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
 CREATE INDEX IF NOT EXISTS idx_users_level ON users(level);
 CREATE INDEX IF NOT EXISTS idx_users_active ON users(is_active);
 
--- Bazada faqat bitta admin bo‘lishi mumkin.
--- Ikkinchi admin INSERT yoki UPDATE orqali ham yaratilmaydi.
-CREATE UNIQUE INDEX IF NOT EXISTS idx_users_single_admin
-ON users ((role))
-WHERE role = 'admin';
-
 
 -- =========================================
 -- 2. SUBSCRIPTIONS
@@ -79,6 +73,7 @@ CREATE TABLE IF NOT EXISTS activation_codes (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Mavjud jadval bo‘lsa ham yangi ustunlarni xavfsiz qo‘shadi
 ALTER TABLE activation_codes
 ADD COLUMN IF NOT EXISTS note TEXT;
 
@@ -331,6 +326,7 @@ CREATE TABLE IF NOT EXISTS reading_attempts (
     score NUMERIC(5,2) NOT NULL DEFAULT 0,
     correct_answers INTEGER NOT NULL DEFAULT 0,
     total_questions INTEGER NOT NULL DEFAULT 0,
+    passed BOOLEAN NOT NULL DEFAULT FALSE,
     completed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -633,7 +629,8 @@ CREATE TRIGGER learning_progress_updated_at
 BEFORE UPDATE ON learning_progress
 FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
-DROP TRIGGER IF EXISTS tests_updated_at ON tests;
+DROP TRIGGER IF EXISTS tests_updated_at ON tests
+;
 CREATE TRIGGER tests_updated_at
 BEFORE UPDATE ON tests
 FOR EACH ROW EXECUTE FUNCTION update_updated_at();
@@ -672,6 +669,31 @@ DROP TRIGGER IF EXISTS conversations_updated_at ON conversations;
 CREATE TRIGGER conversations_updated_at
 BEFORE UPDATE ON conversations
 FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
+
+-- =========================================
+-- 20. SINGLE ADMINISTRATOR RESTRICTION
+-- =========================================
+
+DO $$
+DECLARE
+    admin_count INTEGER;
+BEGIN
+    SELECT COUNT(*)
+    INTO admin_count
+    FROM users
+    WHERE role = 'admin';
+
+    IF admin_count > 1 THEN
+        RAISE EXCEPTION
+            'Migration stopped: multiple admin accounts already exist. Keep only one admin before applying this restriction.';
+    END IF;
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_users_single_admin
+    ON users (role)
+    WHERE role = 'admin';
+END;
+$$;
 
 
 -- =========================================
