@@ -6,11 +6,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#7047eb">
   <title>Statistics | English Up Admin</title>
+
+  <style>
+    html {
+      visibility: hidden;
+    }
+  </style>
+
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="./style.css">
+
+  <script type="module" src="../auth-guard.js"></script>
 </head>
 <body>
   <div class="admin-layout">
+
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
         <div class="brand-logo">EU</div>
@@ -48,7 +58,8 @@
 
     <main class="main-content">
       <header class="topbar">
-        <button class="menu-toggle" id="menuToggle" type="button" aria-label="Menu">☰</button>
+        <button class="menu-toggle" id="menuToggle"
+          type="button" aria-label="Menu">☰</button>
         <div>
           <h1>Statistics</h1>
           <p>Platform performance overview</p>
@@ -70,16 +81,19 @@
           <strong id="totalStudents">0</strong>
           <small>Ro‘yxatdagi o‘quvchilar</small>
         </article>
+
         <article class="stat-card">
           <span>Faol obunalar</span>
           <strong id="activeSubscriptions">0</strong>
           <small>Faol deb belgilangan obunalar</small>
         </article>
+
         <article class="stat-card">
           <span>Test natijalari</span>
           <strong id="totalResults">0</strong>
           <small>Saqlangan natijalar</small>
         </article>
+
         <article class="stat-card">
           <span>O‘rtacha natija</span>
           <strong id="averageScore">0%</strong>
@@ -95,6 +109,7 @@
               <p>O‘quvchilar soni</p>
             </div>
           </div>
+
           <div id="levelStats" class="level-stats">
             <p class="empty-state">Hozircha ma’lumot yo‘q.</p>
           </div>
@@ -107,6 +122,7 @@
               <p>Testlar bo‘yicha umumiy ko‘rsatkich</p>
             </div>
           </div>
+
           <div id="resultStats" class="result-stats">
             <p class="empty-state">Hozircha natijalar mavjud emas.</p>
           </div>
@@ -121,6 +137,7 @@
           </div>
           <a href="../results/index.html">Barcha natijalar</a>
         </div>
+
         <div class="table-wrap">
           <table>
             <thead>
@@ -132,9 +149,12 @@
                 <th>Sana</th>
               </tr>
             </thead>
+
             <tbody id="recentResults">
               <tr>
-                <td colspan="5" class="empty-state">Hozircha natijalar yo‘q.</td>
+                <td colspan="5" class="empty-state">
+                  Hozircha natijalar yo‘q.
+                </td>
               </tr>
             </tbody>
           </table>
@@ -142,8 +162,8 @@
       </section>
 
       <p class="data-note">
-        Eslatma: bu sahifa hozircha brauzerda saqlangan mahalliy ma’lumotlarni ko‘rsatadi.
-        Haqiqiy umumiy statistika Firebase integratsiyasidan keyin ishlaydi.
+        Statistika server API orqali olinadi. Ma’lumotlar PostgreSQL
+        bazasidan kelishi kerak.
       </p>
     </main>
   </div>
