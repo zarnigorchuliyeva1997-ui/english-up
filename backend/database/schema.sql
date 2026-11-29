@@ -1,4 +1,3 @@
-
 -- =========================================
 -- ENGLISH UP
 -- COMPLETE DATABASE SCHEMA
@@ -26,6 +25,12 @@ CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
 CREATE INDEX IF NOT EXISTS idx_users_level ON users(level);
 CREATE INDEX IF NOT EXISTS idx_users_active ON users(is_active);
+
+-- Bazada faqat bitta admin bo‘lishi mumkin.
+-- Ikkinchi admin INSERT yoki UPDATE orqali ham yaratilmaydi.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_single_admin
+ON users ((role))
+WHERE role = 'admin';
 
 
 -- =========================================
@@ -74,7 +79,6 @@ CREATE TABLE IF NOT EXISTS activation_codes (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Mavjud jadval bo‘lsa ham yangi ustunlarni xavfsiz qo‘shadi
 ALTER TABLE activation_codes
 ADD COLUMN IF NOT EXISTS note TEXT;
 
@@ -629,8 +633,7 @@ CREATE TRIGGER learning_progress_updated_at
 BEFORE UPDATE ON learning_progress
 FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
-DROP TRIGGER IF EXISTS tests_updated_at ON tests
-;
+DROP TRIGGER IF EXISTS tests_updated_at ON tests;
 CREATE TRIGGER tests_updated_at
 BEFORE UPDATE ON tests
 FOR EACH ROW EXECUTE FUNCTION update_updated_at();
