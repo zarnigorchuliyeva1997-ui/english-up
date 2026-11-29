@@ -7,15 +7,10 @@
   <meta name="theme-color" content="#7047eb">
   <title>Subscriptions | English Up Admin</title>
 
-  <style>
-    html {
-      visibility: hidden;
-    }
-  </style>
-
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="./style.css">
 
+  <style>html { visibility: hidden; }</style>
   <script type="module" src="../auth-guard.js"></script>
 </head>
 
@@ -23,6 +18,7 @@
 
 <div class="admin-layout">
 
+  <!-- SIDEBAR -->
   <aside class="sidebar" id="adminSidebar">
 
     <div class="sidebar-brand">
@@ -127,8 +123,11 @@
 
   </aside>
 
+
+  <!-- MAIN CONTENT -->
   <main class="admin-main">
 
+    <!-- TOPBAR -->
     <header class="topbar">
 
       <div class="topbar-left">
@@ -152,6 +151,8 @@
 
     </header>
 
+
+    <!-- PAGE CONTENT -->
     <section class="page-content">
 
       <div class="page-heading">
@@ -161,11 +162,13 @@
           <p>O‘quvchilarning obunalari va kirish muddatlarini boshqaring.</p>
         </div>
 
-        <button class="btn btn-primary" id="refreshSubscriptions" type="button">
+        <button class="btn btn-primary" id="refreshSubscriptions">
           ↻ Refresh
         </button>
       </div>
 
+
+      <!-- STATISTICS -->
       <div class="subscription-stats">
 
         <div class="stat-card">
@@ -206,6 +209,8 @@
 
       </div>
 
+
+      <!-- SUBSCRIPTION OVERVIEW -->
       <div class="content-card subscription-overview">
 
         <div class="card-heading">
@@ -249,6 +254,8 @@
 
         </div>
 
+
+        <!-- TABLE -->
         <div class="table-container">
 
           <table class="admin-table">
@@ -271,7 +278,7 @@
                 <td colspan="7" class="empty-state">
                   <div class="empty-icon">💳</div>
                   <strong>Hozircha obunalar mavjud emas</strong>
-                  <p>Obuna ma’lumotlari serverdan yuklanadi.</p>
+                  <p>Timeweb serveridan obunalar yuklanmoqda.</p>
                 </td>
               </tr>
 
@@ -281,6 +288,8 @@
 
         </div>
 
+
+        <!-- PAGINATION -->
         <div class="table-footer">
 
           <div class="table-count" id="subscriptionCount">
@@ -297,6 +306,8 @@
 
       </div>
 
+
+      <!-- INFORMATION -->
       <div class="subscription-info-card">
 
         <div class="info-icon">ℹ️</div>
@@ -305,14 +316,14 @@
           <h3>Obuna tizimi haqida</h3>
 
           <p>
-            Har bir obuna o‘quvchining akkauntiga bog‘lanadi.
-            Obuna muddati tugaganda tizim o‘quvchining pullik
-            kurslarga kirishini avtomatik cheklaydi.
+            Har bir obuna o‘quvchining tasdiqlangan akkauntiga bog‘lanishi
+            kerak. Obuna muddati tugaganda tizim o‘quvchining pullik
+            kurslarga kirishini avtomatik cheklashi kerak.
           </p>
 
           <p>
-            Obuna ma’lumotlari Timeweb serveridagi PostgreSQL
-            ma’lumotlar bazasida saqlanadi va server tomonidan tekshiriladi.
+            Obuna ma’lumotlari PostgreSQL bazasida saqlanadi va xavfsizlik
+            qoidalari server tomonida tekshiriladi.
           </p>
         </div>
 
@@ -324,6 +335,8 @@
 
 </div>
 
+
+<!-- PAGE SCRIPT -->
 <script src="../script.js"></script>
 <script src="./script.js"></script>
 
