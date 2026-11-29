@@ -1,11 +1,11 @@
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="uz">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#7047eb">
-  <title>Speaking Management | English Up</title>
+  <title>Reading Library | English Up Admin</title>
 
   <style>
     html {
@@ -22,346 +22,395 @@
 
 <div class="admin-layout">
 
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar">
     <div class="sidebar-brand">
-      <h2>ENGLISH <span>UP</span></h2>
-      <p>Admin Panel</p>
+      <div class="brand-icon">EU</div>
+      <div>
+        <strong>ENGLISH UP</strong>
+        <small>ADMIN PANEL</small>
+      </div>
     </div>
 
     <nav class="sidebar-nav">
-      <a href="../index.html">Dashboard</a>
-      <a href="../students/index.html">Students</a>
-      <a href="../subscriptions/index.html">Subscriptions</a>
-      <a href="../activation-codes/index.html">Activation Codes</a>
-      <a href="../courses/index.html">Courses</a>
-      <a href="../lessons/index.html">Lessons</a>
-      <a href="../vocabulary/index.html">Vocabulary</a>
-      <a href="../tests/index.html">Tests</a>
-      <a href="../listening/index.html">Listening</a>
-      <a href="../reading/index.html">Reading</a>
-      <a href="../writing/index.html">Writing</a>
-      <a href="./index.html" class="active">Speaking</a>
-      <a href="../announcements/index.html">Announcements</a>
-      <a href="../messages/index.html">Messages</a>
-      <a href="../results/index.html">Results</a>
-      <a href="../statistics/index.html">Statistics</a>
-      <a href="../security/index.html">Security</a>
-      <a href="../backup/index.html">Backup</a>
+      <a href="../index.html" class="nav-link"><span>▦</span> Dashboard</a>
+      <a href="../students/index.html" class="nav-link"><span>♙</span> Students</a>
+      <a href="../subscriptions/index.html" class="nav-link"><span>▤</span> Subscriptions</a>
+      <a href="../activation-codes/index.html" class="nav-link"><span>⌑</span> Activation Codes</a>
+      <a href="../courses/index.html" class="nav-link"><span>▣</span> Courses</a>
+      <a href="../lessons/index.html" class="nav-link"><span>▤</span> Lessons</a>
+      <a href="../vocabulary/index.html" class="nav-link"><span>▧</span> Vocabulary</a>
+      <a href="../tests/index.html" class="nav-link"><span>✓</span> Tests</a>
+      <a href="../listening/index.html" class="nav-link"><span>♫</span> Listening</a>
+      <a href="./index.html" class="nav-link active"><span>▤</span> Reading</a>
+      <a href="../writing/index.html" class="nav-link"><span>✎</span> Writing</a>
+      <a href="../speaking/index.html" class="nav-link"><span>◉</span> Speaking</a>
+      <a href="../announcements/index.html" class="nav-link"><span>♢</span> Announcements</a>
+      <a href="../results/index.html" class="nav-link"><span>▥</span> Results</a>
+      <a href="../statistics/index.html" class="nav-link"><span>▨</span> Statistics</a>
+      <a href="../security/index.html" class="nav-link"><span>♧</span> Security</a>
+      <a href="../backup/index.html" class="nav-link"><span>◫</span> Backup</a>
     </nav>
 
-    <a href="../../index.html" class="back-to-site">← Main Website</a>
+    <div class="sidebar-footer">
+      <span class="admin-indicator"></span>
+      <span>Administrator</span>
+    </div>
   </aside>
 
   <main class="main-content">
 
     <header class="topbar">
-      <button class="menu-toggle" id="menuToggle" type="button">☰</button>
-      <div>
-        <h2>Speaking Management</h2>
-        <p>Manage speaking topics and exercises</p>
+      <button class="menu-toggle" id="menuToggle" type="button"
+        aria-label="Open menu">☰</button>
+
+      <div class="topbar-title">
+        <strong>Reading Library</strong>
+        <small>Books and reading materials</small>
       </div>
-      <div class="admin-profile">
-        <span>Administrator</span>
+
+      <div class="topbar-actions">
+        <button type="button" class="topbar-icon"
+          id="notificationBtn" aria-label="Notifications">♧</button>
+        <button type="button" class="admin-profile">
+          <span class="profile-avatar">A</span>
+          <span>Admin</span>
+        </button>
       </div>
     </header>
 
-    <section class="page-content">
+    <section class="page-content reading-page">
 
-      <div class="page-heading">
+      <div class="reading-header">
         <div>
-          <h1>Speaking Library</h1>
-          <p>Create and manage speaking activities for students.</p>
+          <h1>Reading Library</h1>
+          <p>Elektron kitoblar, PDF, audio kitoblar va testlarni boshqaring.</p>
         </div>
 
-        <button class="primary-btn" id="addSpeakingBtn" type="button">
-          + Add Speaking Task
+        <button type="button" class="primary-btn" id="addBookBtn">
+          + Yangi kitob qo‘shish
         </button>
       </div>
 
-      <div class="speaking-stats">
-        <div class="stat-card">
-          <span>Total Tasks</span>
-          <strong id="totalSpeakingTasks">0</strong>
+      <div class="reading-stats">
+
+        <div class="reading-stat">
+          <span>Jami kitoblar</span>
+          <strong id="totalBooks">0</strong>
         </div>
 
-        <div class="stat-card">
-          <span>Active Tasks</span>
-          <strong id="activeSpeakingTasks">0</strong>
+        <div class="reading-stat">
+          <span>Faol kitoblar</span>
+          <strong id="activeBooks">0</strong>
         </div>
 
-        <div class="stat-card">
-          <span>Draft Tasks</span>
-          <strong id="draftSpeakingTasks">0</strong>
+        <div class="reading-stat">
+          <span>PDF kitoblar</span>
+          <strong id="pdfBooks">0</strong>
         </div>
 
-        <div class="stat-card">
-          <span>Total Questions</span>
-          <strong id="totalSpeakingQuestions">0</strong>
+        <div class="reading-stat">
+          <span>Audio kitoblar</span>
+          <strong id="audioBooks">0</strong>
         </div>
+
       </div>
 
-      <section class="speaking-panel" id="speakingFormPanel" style="display:none;">
+      <section class="reading-form-panel" id="bookFormPanel">
 
-        <div class="panel-heading">
+        <div class="reading-panel-header">
           <div>
-            <h2 id="speakingFormTitle">Add Speaking Task</h2>
-            <p>Configure the speaking activity.</p>
+            <h2 id="bookFormTitle">Yangi kitob qo‘shish</h2>
+            <p>Kitob haqida barcha ma'lumotlarni kiriting.</p>
           </div>
 
-          <button type="button" class="close-btn" id="closeSpeakingForm">×</button>
+          <button type="button" class="reading-close-btn"
+            id="closeBookForm">×</button>
         </div>
 
-        <form id="speakingForm">
-          <input type="hidden" id="speakingId">
+        <form id="bookForm" class="reading-form">
 
-          <div class="form-grid">
+          <input type="hidden" id="bookId">
 
-            <div class="form-group full-width">
-              <label for="speakingTitle">Task Title *</label>
-              <input type="text" id="speakingTitle" required maxlength="180"
-                placeholder="Example: Introduce Yourself">
-            </div>
-
-            <div class="form-group">
-              <label for="speakingLevel">English Level *</label>
-              <select id="speakingLevel" required>
-                <option value="beginner">Beginner</option>
-                <option value="elementary">Elementary</option>
-                <option value="preintermediate">Pre-Intermediate</option>
-                <option value="intermediate">Intermediate</option>
-                <option value="upperintermediate">Upper-Intermediate</option>
-                <option value="ielts">IELTS</option>
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label for="speakingType">Speaking Type *</label>
-              <select id="speakingType" required>
-                <option value="personal">Personal Questions</option>
-                <option value="dialogue">Dialogue</option>
-                <option value="monologue">Monologue</option>
-                <option value="picture">Picture Description</option>
-                <option value="discussion">Discussion</option>
-                <option value="ielts-part-1">IELTS Speaking Part 1</option>
-                <option value="ielts-part-2">IELTS Speaking Part 2</option>
-                <option value="ielts-part-3">IELTS Speaking Part 3</option>
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label for="speakingCategory">Category</label>
-              <input type="text" id="speakingCategory" maxlength="100"
-                placeholder="Example: Family">
-            </div>
-
-            <div class="form-group">
-              <label for="speakingPreparation">Preparation Time (seconds)</label>
-              <input type="number" id="speakingPreparation"
-                min="0" max="3600" value="30">
-            </div>
-
-            <div class="form-group">
-              <label for="speakingDuration">Speaking Time (seconds)</label>
-              <input type="number" id="speakingDuration"
-                min="10" max="3600" value="60">
-            </div>
-
-            <div class="form-group">
-              <label for="speakingAttempts">Maximum Attempts</label>
-              <select id="speakingAttempts">
-                <option value="1">1 attempt</option>
-                <option value="2">2 attempts</option>
-                <option value="3" selected>3 attempts</option>
-                <option value="5">5 attempts</option>
-                <option value="0">Unlimited</option>
-              </select>
-            </div>
-
-            <div class="form-group full-width">
-              <label for="speakingDescription">Description</label>
-              <textarea id="speakingDescription" rows="3"
-                placeholder="Explain the activity..."></textarea>
-            </div>
-
-            <div class="form-group full-width">
-              <label for="speakingInstructions">Student Instructions</label>
-              <textarea id="speakingInstructions" rows="4"
-                placeholder="Explain what students should do..."></textarea>
-            </div>
-
-            <div class="form-group full-width">
-              <label for="speakingSample">Sample Answer / Useful Phrases</label>
-              <textarea id="speakingSample" rows="5"
-                placeholder="Add a sample answer or useful expressions..."></textarea>
-            </div>
-
-            <div class="form-group">
-              <label for="speakingAccess">Access</label>
-              <select id="speakingAccess">
-                <option value="free">Free</option>
-                <option value="subscription">Subscription</option>
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label for="speakingStatus">Status</label>
-              <select id="speakingStatus">
-                <option value="draft">Draft</option>
-                <option value="active">Active</option>
-                <option value="archived">Archived</option>
-              </select>
-            </div>
-
+          <div class="form-group">
+            <label for="bookTitle">Kitob nomi *</label>
+            <input type="text" id="bookTitle" required
+              placeholder="Masalan: English Stories for Beginners">
           </div>
 
-          <div class="form-actions">
-            <button type="submit" class="primary-btn">
-              Save Speaking Task
-            </button>
+          <div class="form-group">
+            <label for="bookAuthor">Muallif</label>
+            <input type="text" id="bookAuthor"
+              placeholder="Muallif nomi">
+          </div>
 
-            <button type="button" class="secondary-btn" id="cancelSpeakingForm">
-              Cancel
+          <div class="form-group">
+            <label for="bookLevel">Daraja *</label>
+            <select id="bookLevel" required>
+              <option value="Beginner">Beginner</option>
+              <option value="Elementary">Elementary</option>
+              <option value="Pre-Intermediate">Pre-Intermediate</option>
+              <option value="Intermediate">Intermediate</option>
+              <option value="Upper-Intermediate">Upper-Intermediate</option>
+              <option value="IELTS">IELTS</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="bookCategory">Kategoriya *</label>
+            <select id="bookCategory" required>
+              <option value="Stories">Stories</option>
+              <option value="Daily Life">Daily Life</option>
+              <option value="Family">Family</option>
+              <option value="Education">Education</option>
+              <option value="Science">Science</option>
+              <option value="Technology">Technology</option>
+              <option value="Nature">Nature</option>
+              <option value="History">History</option>
+              <option value="IELTS Academic">IELTS Academic</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="bookType">Kitob turi *</label>
+            <select id="bookType" required>
+              <option value="pdf">PDF Book</option>
+              <option value="ebook">E-Book</option>
+              <option value="audio">Audio Book</option>
+              <option value="complete">Complete Book</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="bookPages">Sahifalar soni</label>
+            <input type="number" id="bookPages" min="1"
+              placeholder="Masalan: 120">
+          </div>
+
+          <div class="form-group full-width">
+            <label for="bookDescription">Kitob tavsifi</label>
+            <textarea id="bookDescription" rows="4"
+              placeholder="Kitob haqida qisqacha ma'lumot..."></textarea>
+          </div>
+
+          <div class="form-group full-width">
+            <label for="bookCover">Kitob muqovasi</label>
+            <input type="file" id="bookCover"
+              accept="image/jpeg,image/png,image/webp">
+            <small>JPG, PNG yoki WEBP format.</small>
+          </div>
+
+          <div class="form-group full-width">
+            <label for="bookPdf">PDF kitob fayli</label>
+            <input type="file" id="bookPdf" accept="application/pdf">
+            <small>PDF kitob faylini tanlang.</small>
+          </div>
+
+          <div class="form-group full-width">
+            <label for="bookContent">Elektron kitob matni</label>
+            <textarea id="bookContent" rows="10"
+              placeholder="Elektron kitob matnini kiriting..."></textarea>
+            <small>Bu matn sayt ichida o‘qish uchun ishlatiladi.</small>
+          </div>
+
+          <div class="form-group full-width">
+            <label for="bookAudio">Audio kitob fayli</label>
+            <input type="file" id="bookAudio"
+              accept="audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/mp4">
+          </div>
+
+          <div class="form-group full-width">
+            <label for="bookAudioUrl">Yoki audio URL manzili</label>
+            <input type="url" id="bookAudioUrl"
+              placeholder="https://example.com/audio.mp3">
+          </div>
+
+          <div class="form-group">
+            <label for="bookAccess">Kirish huquqi</label>
+            <select id="bookAccess">
+              <option value="free">Bepul</option>
+              <option value="subscription">Obuna orqali</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="bookStatus">Kitob holati</label>
+            <select id="bookStatus">
+              <option value="draft">Qoralama</option>
+              <option value="active">Faol</option>
+              <option value="archived">Arxiv</option>
+            </select>
+          </div>
+
+          <div class="reading-form-actions">
+            <button type="button" class="reading-cancel-btn"
+              id="cancelBookForm">Bekor qilish</button>
+            <button type="submit" class="reading-save-btn">
+              Kitobni saqlash
             </button>
           </div>
+
         </form>
       </section>
 
-      <section class="speaking-panel" id="speakingQuestionsPanel" style="display:none;">
+      <section class="reading-list-section">
 
-        <div class="panel-heading">
-          <div>
-            <h2 id="speakingQuestionsTitle">Speaking Questions</h2>
-            <p>Add questions to this speaking activity.</p>
-          </div>
+        <div class="reading-toolbar">
 
-          <button type="button" class="close-btn" id="closeSpeakingQuestions">×</button>
-        </div>
+          <div class="reading-filters">
 
-        <form id="speakingQuestionForm">
-          <input type="hidden" id="speakingQuestionId">
+            <input type="search" id="bookSearch"
+              placeholder="Kitob nomi yoki muallif...">
 
-          <div class="form-grid">
+            <select id="bookLevelFilter">
+              <option value="">Barcha darajalar</option>
+              <option value="Beginner">Beginner</option>
+              <option value="Elementary">Elementary</option>
+              <option value="Pre-Intermediate">Pre-Intermediate</option>
+              <option value="Intermediate">Intermediate</option>
+              <option value="Upper-Intermediate">Upper-Intermediate</option>
+              <option value="IELTS">IELTS</option>
+            </select>
 
-            <div class="form-group full-width">
-              <label for="speakingQuestionText">Speaking Question *</label>
-              <textarea id="speakingQuestionText" rows="3" required
-                placeholder="Write a speaking question..."></textarea>
-            </div>
+            <select id="bookTypeFilter">
+              <option value="">Barcha turlar</option>
+              <option value="pdf">PDF Book</option>
+              <option value="ebook">E-Book</option>
+              <option value="audio">Audio Book</option>
+              <option value="complete">Complete Book</option>
+            </select>
 
-            <div class="form-group full-width">
-              <label for="speakingQuestionHint">Hint / Vocabulary</label>
-              <textarea id="speakingQuestionHint" rows="3"
-                placeholder="Helpful words or ideas..."></textarea>
-            </div>
-
-            <div class="form-group full-width">
-              <label for="speakingQuestionSample">Sample Answer</label>
-              <textarea id="speakingQuestionSample" rows="4"
-                placeholder="Optional example answer..."></textarea>
-            </div>
-
-            <div class="form-group">
-              <label for="speakingQuestionTime">Answer Time (seconds)</label>
-              <input type="number" id="speakingQuestionTime"
-                min="10" max="3600" value="60">
-            </div>
+            <select id="bookStatusFilter">
+              <option value="">Barcha holatlar</option>
+              <option value="active">Faol</option>
+              <option value="draft">Qoralama</option>
+              <option value="archived">Arxiv</option>
+            </select>
 
           </div>
 
-          <div class="form-actions">
-            <button type="submit" class="primary-btn">
-              Save Question
-            </button>
-
-            <button type="button" class="secondary-btn" id="cancelSpeakingQuestion">
-              Cancel
-            </button>
-          </div>
-        </form>
-
-        <div class="speaking-question-list">
-          <h3>Questions <span id="speakingQuestionCount">0</span></h3>
-          <div id="speakingQuestionsList"></div>
-        </div>
-
-      </section>
-
-      <section class="speaking-panel">
-
-        <div class="panel-heading">
-          <div>
-            <h2>Speaking Tasks</h2>
-            <p>Search, edit and manage speaking activities.</p>
-          </div>
-
-          <button class="secondary-btn" id="refreshSpeaking" type="button">
-            ↻ Refresh
-          </button>
-        </div>
-
-        <div class="speaking-filters">
-
-          <input type="search" id="speakingSearch"
-            placeholder="Search speaking tasks...">
-
-          <select id="speakingLevelFilter">
-            <option value="">All Levels</option>
-            <option value="beginner">Beginner</option>
-            <option value="elementary">Elementary</option>
-            <option value="preintermediate">Pre-Intermediate</option>
-            <option value="intermediate">Intermediate</option>
-            <option value="upperintermediate">Upper-Intermediate</option>
-            <option value="ielts">IELTS</option>
-          </select>
-
-          <select id="speakingTypeFilter">
-            <option value="">All Types</option>
-            <option value="personal">Personal Questions</option>
-            <option value="dialogue">Dialogue</option>
-            <option value="monologue">Monologue</option>
-            <option value="picture">Picture Description</option>
-            <option value="discussion">Discussion</option>
-            <option value="ielts-part-1">IELTS Part 1</option>
-            <option value="ielts-part-2">IELTS Part 2</option>
-            <option value="ielts-part-3">IELTS Part 3</option>
-          </select>
-
-          <select id="speakingStatusFilter">
-            <option value="">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="draft">Draft</option>
-            <option value="archived">Archived</option>
-          </select>
+          <button type="button" class="secondary-btn"
+            id="refreshBooks">↻ Yangilash</button>
 
         </div>
 
-        <div class="table-wrapper">
-          <table class="speaking-table">
+        <div class="reading-table-wrap">
+
+          <table class="reading-table">
             <thead>
               <tr>
-                <th>Task</th>
-                <th>Level</th>
-                <th>Type</th>
-                <th>Questions</th>
-                <th>Access</th>
-                <th>Status</th>
-                <th>Actions</th>
+                <th>Kitob</th>
+                <th>Daraja</th>
+                <th>Turi</th>
+                <th>Kirish</th>
+                <th>Holati</th>
+                <th>Amallar</th>
               </tr>
             </thead>
 
-            <tbody id="speakingTableBody"></tbody>
+            <tbody id="booksTableBody">
+              <tr>
+                <td colspan="6" class="reading-empty">
+                  Kitoblar mavjud emas.
+                </td>
+              </tr>
+            </tbody>
           </table>
+
         </div>
 
-        <div class="table-footer">
-          <span id="speakingTaskCount">0 tasks</span>
+        <div class="reading-table-footer">
+          Jami: <strong id="bookCount">0</strong> ta kitob
         </div>
+
+      </section>
+
+      <section class="reading-questions-panel" id="bookTestsPanel">
+
+        <div class="reading-panel-header">
+          <div>
+            <h2 id="bookTestsTitle">Kitob testlari</h2>
+            <p class="reading-question-count">
+              Savollar: <strong id="bookTestCount">0</strong>
+            </p>
+          </div>
+
+          <button type="button" class="reading-close-btn"
+            id="closeBookTests">×</button>
+        </div>
+
+        <form id="bookTestForm" class="reading-question-form">
+
+          <input type="hidden" id="bookQuestionId">
+
+          <div class="form-group full-width">
+            <label for="bookQuestionText">Savol *</label>
+            <textarea id="bookQuestionText" rows="3" required
+              placeholder="Savol matnini kiriting..."></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="bookOptionA">A javob *</label>
+            <input type="text" id="bookOptionA" required>
+          </div>
+
+          <div class="form-group">
+            <label for="bookOptionB">B javob *</label>
+            <input type="text" id="bookOptionB" required>
+          </div>
+
+          <div class="form-group">
+            <label for="bookOptionC">C javob *</label>
+            <input type="text" id="bookOptionC" required>
+          </div>
+
+          <div class="form-group">
+            <label for="bookOptionD">D javob *</label>
+            <input type="text" id="bookOptionD" required>
+          </div>
+
+          <div class="form-group">
+            <label for="bookCorrectAnswer">To‘g‘ri javob</label>
+            <select id="bookCorrectAnswer">
+              <option value="A">A</option>
+              <option value="B">B</option>
+              <option value="C">C</option>
+              <option value="D">D</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="bookQuestionPoints">Ball</label>
+            <input type="number" id="bookQuestionPoints"
+              min="1" value="1">
+          </div>
+
+          <div class="form-group full-width">
+            <label for="bookQuestionExplanation">Javob izohi</label>
+            <textarea id="bookQuestionExplanation" rows="3"
+              placeholder="Javob izohini kiriting..."></textarea>
+          </div>
+
+          <div class="reading-question-actions">
+            <button type="button" class="reading-cancel-btn"
+              id="cancelBookQuestion">Bekor qilish</button>
+            <button type="submit" class="reading-save-btn">
+              Savolni saqlash
+            </button>
+          </div>
+
+        </form>
+
+        <div class="reading-questions-list" id="bookTestsList"></div>
 
       </section>
 
     </section>
+
   </main>
 </div>
+
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
 
 <script src="../script.js"></script>
 <script src="./script.js"></script>
