@@ -6,8 +6,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#7047eb">
   <title>Reading Library | English Up Admin</title>
+
+  <style>
+    html {
+      visibility: hidden;
+    }
+  </style>
+
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="./style.css">
+
+  <script type="module" src="../auth-guard.js"></script>
 </head>
 <body>
 
@@ -72,8 +81,6 @@
 
     <section class="page-content reading-page">
 
-      <!-- HEADER -->
-
       <div class="reading-header">
         <div>
           <h1>Reading Library</h1>
@@ -84,8 +91,6 @@
           + Yangi kitob qo‘shish
         </button>
       </div>
-
-      <!-- STATISTICS -->
 
       <div class="reading-stats">
 
@@ -110,8 +115,6 @@
         </div>
 
       </div>
-
-      <!-- BOOK FORM -->
 
       <section class="reading-form-panel" id="bookFormPanel">
 
@@ -191,8 +194,6 @@
               placeholder="Kitob haqida qisqacha ma'lumot..."></textarea>
           </div>
 
-          <!-- COVER -->
-
           <div class="form-group full-width">
             <label for="bookCover">Kitob muqovasi</label>
             <input type="file" id="bookCover"
@@ -200,15 +201,11 @@
             <small>JPG, PNG yoki WEBP format.</small>
           </div>
 
-          <!-- PDF -->
-
           <div class="form-group full-width">
             <label for="bookPdf">PDF kitob fayli</label>
             <input type="file" id="bookPdf" accept="application/pdf">
             <small>PDF kitob faylini tanlang.</small>
           </div>
-
-          <!-- EBOOK -->
 
           <div class="form-group full-width">
             <label for="bookContent">Elektron kitob matni</label>
@@ -216,8 +213,6 @@
               placeholder="Elektron kitob matnini kiriting..."></textarea>
             <small>Bu matn sayt ichida o‘qish uchun ishlatiladi.</small>
           </div>
-
-          <!-- AUDIO -->
 
           <div class="form-group full-width">
             <label for="bookAudio">Audio kitob fayli</label>
@@ -230,8 +225,6 @@
             <input type="url" id="bookAudioUrl"
               placeholder="https://example.com/audio.mp3">
           </div>
-
-          <!-- ACCESS -->
 
           <div class="form-group">
             <label for="bookAccess">Kirish huquqi</label>
@@ -260,8 +253,6 @@
 
         </form>
       </section>
-
-      <!-- BOOK LIST -->
 
       <section class="reading-list-section">
 
@@ -334,8 +325,6 @@
         </div>
 
       </section>
-
-      <!-- BOOK TESTS -->
 
       <section class="reading-questions-panel" id="bookTestsPanel">
 
