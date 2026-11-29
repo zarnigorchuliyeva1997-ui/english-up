@@ -6,8 +6,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#7047eb">
   <title>Speaking Management | English Up</title>
+
+  <style>
+    html {
+      visibility: hidden;
+    }
+  </style>
+
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="./style.css">
+
+  <script type="module" src="../auth-guard.js"></script>
 </head>
 <body>
 
@@ -109,11 +118,7 @@
 
             <div class="form-group full-width">
               <label for="speakingTitle">Task Title *</label>
-              <input
-                type="text"
-                id="speakingTitle"
-                required
-                maxlength="180"
+              <input type="text" id="speakingTitle" required maxlength="180"
                 placeholder="Example: Introduce Yourself">
             </div>
 
@@ -145,31 +150,20 @@
 
             <div class="form-group">
               <label for="speakingCategory">Category</label>
-              <input
-                type="text"
-                id="speakingCategory"
-                maxlength="100"
+              <input type="text" id="speakingCategory" maxlength="100"
                 placeholder="Example: Family">
             </div>
 
             <div class="form-group">
               <label for="speakingPreparation">Preparation Time (seconds)</label>
-              <input
-                type="number"
-                id="speakingPreparation"
-                min="0"
-                max="3600"
-                value="30">
+              <input type="number" id="speakingPreparation"
+                min="0" max="3600" value="30">
             </div>
 
             <div class="form-group">
               <label for="speakingDuration">Speaking Time (seconds)</label>
-              <input
-                type="number"
-                id="speakingDuration"
-                min="10"
-                max="3600"
-                value="60">
+              <input type="number" id="speakingDuration"
+                min="10" max="3600" value="60">
             </div>
 
             <div class="form-group">
@@ -185,25 +179,19 @@
 
             <div class="form-group full-width">
               <label for="speakingDescription">Description</label>
-              <textarea
-                id="speakingDescription"
-                rows="3"
+              <textarea id="speakingDescription" rows="3"
                 placeholder="Explain the activity..."></textarea>
             </div>
 
             <div class="form-group full-width">
               <label for="speakingInstructions">Student Instructions</label>
-              <textarea
-                id="speakingInstructions"
-                rows="4"
+              <textarea id="speakingInstructions" rows="4"
                 placeholder="Explain what students should do..."></textarea>
             </div>
 
             <div class="form-group full-width">
               <label for="speakingSample">Sample Answer / Useful Phrases</label>
-              <textarea
-                id="speakingSample"
-                rows="5"
+              <textarea id="speakingSample" rows="5"
                 placeholder="Add a sample answer or useful expressions..."></textarea>
             </div>
 
@@ -256,37 +244,26 @@
 
             <div class="form-group full-width">
               <label for="speakingQuestionText">Speaking Question *</label>
-              <textarea
-                id="speakingQuestionText"
-                rows="3"
-                required
+              <textarea id="speakingQuestionText" rows="3" required
                 placeholder="Write a speaking question..."></textarea>
             </div>
 
             <div class="form-group full-width">
               <label for="speakingQuestionHint">Hint / Vocabulary</label>
-              <textarea
-                id="speakingQuestionHint"
-                rows="3"
+              <textarea id="speakingQuestionHint" rows="3"
                 placeholder="Helpful words or ideas..."></textarea>
             </div>
 
             <div class="form-group full-width">
               <label for="speakingQuestionSample">Sample Answer</label>
-              <textarea
-                id="speakingQuestionSample"
-                rows="4"
+              <textarea id="speakingQuestionSample" rows="4"
                 placeholder="Optional example answer..."></textarea>
             </div>
 
             <div class="form-group">
               <label for="speakingQuestionTime">Answer Time (seconds)</label>
-              <input
-                type="number"
-                id="speakingQuestionTime"
-                min="10"
-                max="3600"
-                value="60">
+              <input type="number" id="speakingQuestionTime"
+                min="10" max="3600" value="60">
             </div>
 
           </div>
@@ -324,9 +301,7 @@
 
         <div class="speaking-filters">
 
-          <input
-            type="search"
-            id="speakingSearch"
+          <input type="search" id="speakingSearch"
             placeholder="Search speaking tasks...">
 
           <select id="speakingLevelFilter">
