@@ -1,3 +1,4 @@
+
 const express = require("express");
 const { pool } = require("../config/database");
 const auth = require("../middleware/auth");
@@ -52,6 +53,79 @@ router.get("/admin/all", auth, admin, async (req, res, next) => {
         });
     } catch (error) {
         next(error);
+    }
+});
+
+// =========================================
+// ADMIN: GET TEST WITH ALL QUESTIONS
+// GET /api/tests/admin/:id
+// Admin only. Correct answers are never exposed to students.
+// =========================================
+
+router.get("/admin/:id", auth, admin, async (req, res, next) => {
+    try {
+        const testId = validId(req.params.id);
+
+        if (!testId) {
+            return res.status(400).json({
+                success: false,
+                message: "Test ID noto‘g‘ri."
+            });
+        }
+
+        const testResult = await pool.query(
+            `SELECT
+                t.id,
+                t.course_id,
+                t.lesson_id,
+                t.title,
+                t.description,
+                t.test_type,
+                t.time_limit,
+                t.passing_score,
+                t.is_active,
+                t.created_at,
+                t.updated_at,
+                c.title AS course_title,
+                c.level
+             FROM tests t
+             LEFT JOIN courses c ON c.id = t.course_id
+             WHERE t.id = $1
+             LIMIT 1`,
+            [testId]
+        );
+
+        if (!testResult.rows.length) {
+            return res.status(404).json({
+                success: false,
+                message: "Test topilmadi."
+            });
+        }
+
+        const questionsResult = await pool.query(
+            `SELECT
+                id,
+                test_id,
+                question,
+                options,
+                correct_answer,
+                explanation,
+                question_order,
+                points,
+                created_at
+             FROM test_questions
+             WHERE test_id = $1
+             ORDER BY question_order ASC, id ASC`,
+            [testId]
+        );
+
+        return res.json({
+            success: true,
+            test: testResult.rows[0],
+            questions: questionsResult.rows
+        });
+    } catch (error) {
+        return next(error);
     }
 });
 
@@ -352,7 +426,7 @@ router.put("/:id", auth, admin, async (req, res, next) => {
                     if (!value) {
                         return res.status(400).json({
                             success: false,
-                            message: "Course yoki lesson ID noto‘g‘ri."
+                            message: "Kurs yoki dars ID noto‘g‘ri."
                         });
                     }
                 }
@@ -371,7 +445,7 @@ router.put("/:id", auth, admin, async (req, res, next) => {
                     ) {
                         return res.status(400).json({
                             success: false,
-                            message: "Test vaqti noto‘g‘ri."
+                            message: "Vaqt chegarasi noto‘g‘ri."
                         });
                     }
                 }
@@ -387,7 +461,7 @@ router.put("/:id", auth, admin, async (req, res, next) => {
                 ) {
                     return res.status(400).json({
                         success: false,
-                        message: "O‘tish foizi noto‘g‘ri."
+                        message: "O‘tish bali noto‘g‘ri."
                     });
                 }
             }
@@ -443,7 +517,7 @@ router.post("/:id/questions", auth, admin, async (req, res, next) => {
         if (!testId || !isObject(req.body)) {
             return res.status(400).json({
                 success: false,
-                message: "Test ID yoki ma’lumot noto‘g‘ri."
+                message: "Test ID yoki savol ma’lumoti noto‘g‘ri."
             });
         }
 
@@ -456,6 +530,25 @@ router.post("/:id/questions", auth, admin, async (req, res, next) => {
             points
         } = req.body;
 
+        if (
+            typeof question !== "string" ||
+            !question.trim() ||
+            !Array.isArray(options) ||
+            options.length < 2 ||
+            options.some(option => typeof option !== "string") ||
+            typeof correctAnswer !== "string" ||
+            !correctAnswer.trim() ||
+            !options.includes(correctAnswer) ||
+            (explanation !== undefined &&
+                explanation !== null &&
+                typeof explanation !== "string")
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Savol, variantlar yoki to‘g‘ri javob noto‘g‘ri."
+            });
+        }
+
         const parsedOrder =
             questionOrder === undefined || questionOrder === null
                 ? 1
@@ -467,21 +560,6 @@ router.post("/:id/questions", auth, admin, async (req, res, next) => {
                 : Number(points);
 
         if (
-            typeof question !== "string" ||
-            !question.trim() ||
-            !Array.isArray(options) ||
-            options.length < 2 ||
-            options.some(option =>
-                option === null ||
-                option === undefined ||
-                (typeof option === "string" && !option.trim())
-            ) ||
-            correctAnswer === undefined ||
-            correctAnswer === null ||
-            !String(correctAnswer).trim() ||
-            (explanation !== undefined &&
-                explanation !== null &&
-                typeof explanation !== "string") ||
             !Number.isInteger(parsedOrder) ||
             parsedOrder < 1 ||
             !Number.isFinite(parsedPoints) ||
@@ -489,16 +567,16 @@ router.post("/:id/questions", auth, admin, async (req, res, next) => {
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Savol, variantlar va javobni to‘g‘ri kiriting."
+                message: "Savol tartibi yoki ball qiymati noto‘g‘ri."
             });
         }
 
-        const test = await pool.query(
+        const testResult = await pool.query(
             "SELECT id FROM tests WHERE id = $1",
             [testId]
         );
 
-        if (!test.rows.length) {
+        if (!testResult.rows.length) {
             return res.status(404).json({
                 success: false,
                 message: "Test topilmadi."
@@ -516,20 +594,12 @@ router.post("/:id/questions", auth, admin, async (req, res, next) => {
                 points
              )
              VALUES ($1, $2, $3, $4, $5, $6, $7)
-             RETURNING
-                id,
-                test_id,
-                question,
-                options,
-                correct_answer,
-                explanation,
-                question_order,
-                points`,
+             RETURNING *`,
             [
                 testId,
                 question.trim(),
                 JSON.stringify(options),
-                String(correctAnswer).trim(),
+                correctAnswer,
                 explanation ? explanation.trim() : null,
                 parsedOrder,
                 parsedPoints
@@ -544,7 +614,7 @@ router.post("/:id/questions", auth, admin, async (req, res, next) => {
         if (error.code === "23505") {
             return res.status(409).json({
                 success: false,
-                message: "Bu tartib raqamida savol mavjud."
+                message: "Bu tartib raqamida boshqa savol mavjud."
             });
         }
 
@@ -602,15 +672,11 @@ router.put("/:id/questions/:questionId", auth, admin, async (req, res, next) => 
                 if (
                     !Array.isArray(value) ||
                     value.length < 2 ||
-                    value.some(option =>
-                        option === null ||
-                        option === undefined ||
-                        (typeof option === "string" && !option.trim())
-                    )
+                    value.some(option => typeof option !== "string")
                 ) {
                     return res.status(400).json({
                         success: false,
-                        message: "Javob variantlari noto‘g‘ri."
+                        message: "Savol variantlari noto‘g‘ri."
                     });
                 }
 
@@ -618,14 +684,14 @@ router.put("/:id/questions/:questionId", auth, admin, async (req, res, next) => 
             }
 
             if (input === "correctAnswer") {
-                if (value === null || !String(value).trim()) {
+                if (typeof value !== "string" || !value.trim()) {
                     return res.status(400).json({
                         success: false,
                         message: "To‘g‘ri javob noto‘g‘ri."
                     });
                 }
 
-                value = String(value).trim();
+                value = value.trim();
             }
 
             if (input === "explanation") {
@@ -645,7 +711,7 @@ router.put("/:id/questions/:questionId", auth, admin, async (req, res, next) => 
                 if (!Number.isInteger(value) || value < 1) {
                     return res.status(400).json({
                         success: false,
-                        message: "Savol tartibi noto‘g‘ri."
+                        message: "Savol tartib raqami noto‘g‘ri."
                     });
                 }
             }
@@ -673,22 +739,17 @@ router.put("/:id/questions/:questionId", auth, admin, async (req, res, next) => 
         }
 
         values.push(testId);
+        const testIndex = values.length;
+
         values.push(questionId);
+        const questionIndex = values.length;
 
         const result = await pool.query(
             `UPDATE test_questions
              SET ${fields.join(", ")}
-             WHERE test_id = $${values.length - 1}
-               AND id = $${values.length}
-             RETURNING
-                id,
-                test_id,
-                question,
-                options,
-                correct_answer,
-                explanation,
-                question_order,
-                points`,
+             WHERE test_id = $${testIndex}
+               AND id = $${questionIndex}
+             RETURNING *`,
             values
         );
 
