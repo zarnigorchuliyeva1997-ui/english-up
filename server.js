@@ -1,3 +1,4 @@
+
 "use strict";
 
 const express = require("express");
@@ -6,13 +7,13 @@ const path = require("path");
 const jwt = require("jsonwebtoken");
 
 const {
+  pool,
   testDatabase,
   closeDatabase
 } = require("./backend/config/database");
 
 const authenticateToken = require("./backend/middleware/auth");
 const requireSubscription = require("./backend/middleware/requireSubscription");
-const requireAdmin = require("./backend/middleware/admin");
 
 const app = express();
 
@@ -111,7 +112,6 @@ app.get("/api/health/database", async (req, res) => {
 // API AUTHORIZATION
 // =========================================
 
-// Obunasiz ham ishlashi kerak bo'lgan API yo'llari.
 const publicApiPaths = [
   "/api/health",
   "/api/health/database",
@@ -119,8 +119,6 @@ const publicApiPaths = [
   "/api/activation-codes/check"
 ];
 
-// Faqat login talab qiladigan, lekin obuna
-// talab qilmaydigan API yo'llari.
 const authenticatedWithoutSubscription = [
   "/api/activation-codes/redeem",
   "/api/subscriptions/me"
@@ -132,8 +130,7 @@ function matchesPath(pathname, route) {
 }
 
 app.use("/api", (req, res, next) => {
-  const requestPath = req.path;
-  const fullPath = "/api" + requestPath;
+  const fullPath = "/api" + req.path;
 
   const isPublic = publicApiPaths.some(route =>
     matchesPath(fullPath, route)
@@ -301,7 +298,6 @@ app.use(async (req, res, next) => {
     return next();
   }
 
-  // HTML sahifalar himoyalanadi.
   if (!pathname.toLowerCase().endsWith(".html")) {
     return next();
   }
@@ -314,7 +310,7 @@ app.use(async (req, res, next) => {
 
   req.user = user;
 
-  // Admin sahifalari faqat administrator uchun.
+  // ADMIN SAHIFALARI
   if (
     pathname.startsWith("/admin/") ||
     pathname === "/admin.html"
@@ -325,15 +321,43 @@ app.use(async (req, res, next) => {
       );
     }
 
+    // Admin akkaunti bazada ham faol bo'lishi shart.
+    try {
+      const adminResult = await pool.query(
+        `SELECT id
+         FROM users
+         WHERE id = $1
+           AND role = 'admin'
+           AND is_active = TRUE
+         LIMIT 1`,
+        [user.id]
+      );
+
+      if (adminResult.rows.length === 0) {
+        return res.status(403).send(
+          "Administrator akkaunti faol emas."
+        );
+      }
+    } catch (error) {
+      console.error(
+        "Admin page access check failed:",
+        error.message
+      );
+
+      return res.status(503).send(
+        "Administrator holatini tekshirib bo‘lmadi. Keyinroq qayta urinib ko‘ring."
+      );
+    }
+
     return next();
   }
 
-  // Admin obuna tekshiruvidan ozod.
+  // Adminlar obuna tekshiruvidan ozod.
   if (user.role === "admin") {
     return next();
   }
 
-  // O'quvchi sahifalari uchun faol obuna shart.
+  // O'quvchilar uchun faol obuna shart.
   try {
     await requireSubscription(req, res, next);
   } catch (error) {
