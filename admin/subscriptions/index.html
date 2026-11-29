@@ -9,9 +9,6 @@
 
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="./style.css">
-
-  <style>html { visibility: hidden; }</style>
-  <script type="module" src="../auth-guard.js"></script>
 </head>
 
 <body>
@@ -278,7 +275,7 @@
                 <td colspan="7" class="empty-state">
                   <div class="empty-icon">💳</div>
                   <strong>Hozircha obunalar mavjud emas</strong>
-                  <p>Timeweb serveridan obunalar yuklanmoqda.</p>
+                  <p>Serverdagi PostgreSQL bazasidan obunalar yuklanadi.</p>
                 </td>
               </tr>
 
@@ -337,6 +334,7 @@
 
 
 <!-- PAGE SCRIPT -->
+<script type="module" src="../auth-guard.js"></script>
 <script src="../script.js"></script>
 <script src="./script.js"></script>
 
