@@ -18,8 +18,77 @@ function redirectToLogin() {
     window.location.replace(LOGIN_URL);
 }
 
+function showConnectionError() {
+    document.documentElement.style.visibility = "hidden";
+
+    let overlay = document.getElementById("adminAuthError");
+
+    if (overlay) return;
+
+    overlay = document.createElement("div");
+    overlay.id = "adminAuthError";
+
+    overlay.style.cssText = [
+        "position:fixed",
+        "inset:0",
+        "z-index:999999",
+        "display:flex",
+        "align-items:center",
+        "justify-content:center",
+        "padding:20px",
+        "background:#f5f3ff",
+        "visibility:visible",
+        "font-family:Arial,sans-serif"
+    ].join(";");
+
+    const panel = document.createElement("div");
+
+    panel.style.cssText = [
+        "width:100%",
+        "max-width:420px",
+        "padding:28px",
+        "border-radius:16px",
+        "background:#fff",
+        "box-shadow:0 10px 40px rgba(0,0,0,.1)",
+        "text-align:center"
+    ].join(";");
+
+    const heading = document.createElement("h2");
+    heading.textContent = "Server bilan aloqa yo‘q";
+
+    const message = document.createElement("p");
+    message.textContent =
+        "Administrator huquqini tekshirib bo‘lmadi. Xavfsizlik uchun admin panel ochilmadi.";
+
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.textContent = "Qayta tekshirish";
+
+    retry.style.cssText = [
+        "padding:12px 22px",
+        "border:0",
+        "border-radius:9px",
+        "background:#7047eb",
+        "color:#fff",
+        "font-size:15px",
+        "font-weight:bold",
+        "cursor:pointer"
+    ].join(";");
+
+    retry.addEventListener("click", () => {
+        overlay.remove();
+        checking = false;
+        checkAdminAccess();
+    });
+
+    panel.append(heading, message, retry);
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+}
+
 async function checkAdminAccess() {
     if (checking) return;
+
     checking = true;
 
     const session = getAdminSession();
@@ -40,8 +109,6 @@ async function checkAdminAccess() {
             cache: "no-store"
         });
 
-        const data = await response.json().catch(() => null);
-
         if (
             response.status === 401 ||
             response.status === 403
@@ -51,8 +118,12 @@ async function checkAdminAccess() {
         }
 
         if (!response.ok) {
-            throw new Error("Admin server tekshiruvi muvaffaqiyatsiz.");
+            throw new Error(
+                `Admin tekshiruvi bajarilmadi: ${response.status}`
+            );
         }
+
+        const data = await response.json();
 
         if (
             !data ||
@@ -73,29 +144,14 @@ async function checkAdminAccess() {
         document.documentElement.style.visibility = "visible";
 
     } catch (error) {
-        console.error("Admin authentication error:", error);
+        console.error(
+            "Admin authentication error:",
+            error
+        );
 
-        document.documentElement.style.visibility = "visible";
-
-        const message = document.createElement("div");
-
-        message.style.cssText = [
-            "position:fixed",
-            "top:0",
-            "left:0",
-            "right:0",
-            "z-index:999999",
-            "padding:16px",
-            "background:#fff3cd",
-            "color:#664d03",
-            "text-align:center",
-            "font-family:Arial,sans-serif"
-        ].join(";");
-
-        message.textContent =
-            "Server bilan aloqa vaqtincha mavjud emas. Sahifani qayta yuklang.";
-
-        document.body.prepend(message);
+        showConnectionError();
+    } finally {
+        checking = false;
     }
 }
 
