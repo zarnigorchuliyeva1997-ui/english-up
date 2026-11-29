@@ -7,13 +7,13 @@ const path = require("path");
 const jwt = require("jsonwebtoken");
 
 const {
-  pool,
   testDatabase,
   closeDatabase
 } = require("./backend/config/database");
 
 const authenticateToken = require("./backend/middleware/auth");
 const requireSubscription = require("./backend/middleware/requireSubscription");
+const requireAdmin = require("./backend/middleware/admin");
 
 const app = express();
 
@@ -130,7 +130,8 @@ function matchesPath(pathname, route) {
 }
 
 app.use("/api", (req, res, next) => {
-  const fullPath = "/api" + req.path;
+  const requestPath = req.path;
+  const fullPath = "/api" + requestPath;
 
   const isPublic = publicApiPaths.some(route =>
     matchesPath(fullPath, route)
@@ -302,62 +303,35 @@ app.use(async (req, res, next) => {
     return next();
   }
 
+  const isAdminPage =
+    pathname.startsWith("/admin/") ||
+    pathname === "/admin.html";
+
   const user = verifyPageUser(req);
 
   if (!user) {
-    return res.redirect(302, "/login.html");
+    return res.redirect(
+      302,
+      isAdminPage ? "/admin/login/index.html" : "/login.html"
+    );
   }
 
   req.user = user;
 
-  // ADMIN SAHIFALARI
-  if (
-    pathname.startsWith("/admin/") ||
-    pathname === "/admin.html"
-  ) {
+  if (isAdminPage) {
     if (user.role !== "admin") {
       return res.status(403).send(
         "Bu sahifaga kirish uchun administrator huquqi kerak."
       );
     }
 
-    // Admin akkaunti bazada ham faol bo'lishi shart.
-    try {
-      const adminResult = await pool.query(
-        `SELECT id
-         FROM users
-         WHERE id = $1
-           AND role = 'admin'
-           AND is_active = TRUE
-         LIMIT 1`,
-        [user.id]
-      );
-
-      if (adminResult.rows.length === 0) {
-        return res.status(403).send(
-          "Administrator akkaunti faol emas."
-        );
-      }
-    } catch (error) {
-      console.error(
-        "Admin page access check failed:",
-        error.message
-      );
-
-      return res.status(503).send(
-        "Administrator holatini tekshirib bo‘lmadi. Keyinroq qayta urinib ko‘ring."
-      );
-    }
-
     return next();
   }
 
-  // Adminlar obuna tekshiruvidan ozod.
   if (user.role === "admin") {
     return next();
   }
 
-  // O'quvchilar uchun faol obuna shart.
   try {
     await requireSubscription(req, res, next);
   } catch (error) {
@@ -385,6 +359,15 @@ app.get("/index.html", (req, res) => {
   return res.sendFile(
     path.join(__dirname, "index.html")
   );
+});
+
+// Qisqa admin manzillarini mavjud HTML sahifalariga yo'naltirish.
+app.get(["/admin/login", "/admin/login/"], (req, res) => {
+  return res.redirect(302, "/admin/login/index.html");
+});
+
+app.get(["/admin", "/admin/"], (req, res) => {
+  return res.redirect(302, "/admin/index.html");
 });
 
 // =========================================
