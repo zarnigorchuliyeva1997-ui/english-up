@@ -71,7 +71,8 @@ async function getStudents({
   limit = 20,
   search = null,
   level = null,
-  status = null
+  status = null,
+  subscriptionStatus = null
 } = {}) {
   const pagination = normalizePagination(page, limit);
 
@@ -98,11 +99,46 @@ async function getStudents({
     conditions.push("u.is_active = FALSE");
   }
 
+  if (subscriptionStatus === "active") {
+    conditions.push(`
+      latest_sub.id IS NOT NULL
+      AND latest_sub.status = 'active'
+      AND latest_sub.end_date >= CURRENT_DATE
+    `);
+  } else if (subscriptionStatus === "expired") {
+    conditions.push(`
+      latest_sub.id IS NOT NULL
+      AND (
+        latest_sub.status <> 'active'
+        OR latest_sub.end_date IS NULL
+        OR latest_sub.end_date < CURRENT_DATE
+      )
+    `);
+  } else if (subscriptionStatus === "none") {
+    conditions.push("latest_sub.id IS NULL");
+  }
+
   const where = `WHERE ${conditions.join(" AND ")}`;
+
+  const latestSubscriptionJoin = `
+    LEFT JOIN LATERAL (
+      SELECT
+        s.id,
+        s.plan,
+        s.status,
+        s.start_date,
+        s.end_date
+      FROM subscriptions s
+      WHERE s.user_id = u.id
+      ORDER BY s.created_at DESC, s.id DESC
+      LIMIT 1
+    ) latest_sub ON TRUE
+  `;
 
   const countResult = await pool.query(
     `SELECT COUNT(*)::int AS total
      FROM users u
+     ${latestSubscriptionJoin}
      ${where}`,
     values
   );
@@ -122,21 +158,21 @@ async function getStudents({
        u.is_active,
        u.created_at AS "createdAt",
 
-       (
-         SELECT jsonb_build_object(
-           'id', s.id,
-           'plan', s.plan,
-           'status', s.status,
-           'startDate', s.start_date,
-           'endDate', s.end_date
+       CASE
+         WHEN latest_sub.id IS NULL THEN NULL
+         ELSE jsonb_build_object(
+           'id', latest_sub.id,
+           'plan', latest_sub.plan,
+           'status', latest_sub.status,
+           'startDate', latest_sub.start_date,
+           'endDate', latest_sub.end_date
          )
-         FROM subscriptions s
-         WHERE s.user_id = u.id
-         ORDER BY s.created_at DESC, s.id DESC
-         LIMIT 1
-       ) AS subscription
+       END AS subscription
 
      FROM users u
+
+     ${latestSubscriptionJoin}
+
      ${where}
 
      ORDER BY u.created_at DESC, u.id DESC
