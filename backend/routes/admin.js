@@ -82,10 +82,19 @@ router.get("/students", async (req, res, next) => {
     const page = Number(req.query.page || 1);
     const limit = Number(req.query.limit || 20);
 
+    const allowedSubscriptionStatuses = [
+      "active",
+      "expired",
+      "none"
+    ];
+
+    const subscriptionStatus =
+      req.query.subscriptionStatus || null;
+
     if (
-      !Number.isInteger(page) ||
+      !Number.isSafeInteger(page) ||
       page < 1 ||
-      !Number.isInteger(limit) ||
+      !Number.isSafeInteger(limit) ||
       limit < 1 ||
       limit > 100
     ) {
@@ -95,12 +104,25 @@ router.get("/students", async (req, res, next) => {
       });
     }
 
+    if (
+      subscriptionStatus &&
+      !allowedSubscriptionStatuses.includes(
+        subscriptionStatus
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid subscription status"
+      });
+    }
+
     const result = await getStudents({
       page,
       limit,
       search: req.query.search || null,
       level: req.query.level || null,
-      status: req.query.status || null
+      status: req.query.status || null,
+      subscriptionStatus
     });
 
     return res.json({
