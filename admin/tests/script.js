@@ -469,7 +469,7 @@
 
         try {
             const data = await apiRequest(
-                `/tests/${encodeURIComponent(testId)}`
+                `/tests/admin/${encodeURIComponent(testId)}`
             );
 
             const rows = Array.isArray(data.questions)
@@ -496,6 +496,9 @@
                     text: row.question || "",
                     options,
                     correctAnswer: row.correct_answer || row.correctAnswer || "",
+                    questionOrder: Number(
+                        row.question_order ?? row.questionOrder ?? 0
+                    ),
                     points: Number(row.points) || 1,
                     explanation: row.explanation || ""
                 };
@@ -566,14 +569,21 @@
         }
 
         const test = getTest(selectedTestId);
-        const questionOrder = editingQuestionId
-            ? Math.max(
-                1,
-                (test?.questions || []).findIndex(
-                    item => String(item.id) === String(editingQuestionId)
-                ) + 1
+
+        const existingQuestion = editingQuestionId
+            ? (test?.questions || []).find(
+                item => String(item.id) === String(editingQuestionId)
             )
-            : (test?.questions?.length || 0) + 1;
+            : null;
+
+        const questionOrder = editingQuestionId
+            ? Number(existingQuestion?.questionOrder) || 1
+            : Math.max(
+                0,
+                ...(test?.questions || []).map(
+                    item => Number(item.questionOrder) || 0
+                )
+            ) + 1;
 
         const payload = {
             question: questionText,
@@ -584,10 +594,13 @@
             points
         };
 
+        const wasEditing = Boolean(editingQuestionId);
+        const questionIdToUpdate = editingQuestionId;
+
         try {
-            if (editingQuestionId) {
+            if (wasEditing) {
                 await apiRequest(
-                    `/tests/${encodeURIComponent(selectedTestId)}/questions/${encodeURIComponent(editingQuestionId)}`,
+                    `/tests/${encodeURIComponent(selectedTestId)}/questions/${encodeURIComponent(questionIdToUpdate)}`,
                     {
                         method: "PUT",
                         body: JSON.stringify(payload)
@@ -605,8 +618,9 @@
 
             await openQuestionPanel(selectedTestId);
             await loadTests();
+
             showToast(
-                editingQuestionId ? "Savol yangilandi." : "Savol qo'shildi."
+                wasEditing ? "Savol yangilandi." : "Savol qo'shildi."
             );
         } catch (error) {
             console.error("Question save error:", error);
