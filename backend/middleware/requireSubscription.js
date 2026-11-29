@@ -2,7 +2,6 @@
 "use strict";
 
 const { pool } = require("../config/database");
-
 const {
   getActiveSubscription
 } = require("../services/subscriptionService");
@@ -17,7 +16,7 @@ async function requireSubscription(req, res, next) {
       });
     }
 
-    // Foydalanuvchining haqiqiy holatini bazadan tekshirish.
+    // Rol va akkaunt holatini bazadan qayta tekshirish.
     const userResult = await pool.query(
       `SELECT id, role, is_active
        FROM users
@@ -26,7 +25,9 @@ async function requireSubscription(req, res, next) {
       [req.user.id]
     );
 
-    if (!userResult.rows.length || userResult.rows[0].is_active !== true) {
+    const user = userResult.rows[0];
+
+    if (!user || user.is_active !== true) {
       return res.status(403).json({
         success: false,
         code: "ACCOUNT_INACTIVE",
@@ -34,33 +35,25 @@ async function requireSubscription(req, res, next) {
       });
     }
 
-    const databaseUser = userResult.rows[0];
-
-    // Token va bazadagi rol bir xil bo‘lishi shart.
-    if (databaseUser.role !== req.user.role) {
-      return res.status(403).json({
-        success: false,
-        code: "ROLE_CHANGED",
-        message: "Akkaunt huquqi o‘zgargan. Qayta tizimga kiring."
-      });
-    }
-
-    // Faqat bazada tasdiqlangan faol admin obunadan ozod.
-    if (databaseUser.role === "admin") {
+    // Admin faqat bazada ham admin bo'lsa obunadan ozod.
+    if (user.role === "admin") {
+      req.user.role = "admin";
+      req.admin = user;
       return next();
     }
 
-    if (databaseUser.role !== "student") {
+    // Admin bo'lmagan foydalanuvchi student bo'lishi shart.
+    if (user.role !== "student") {
       return res.status(403).json({
         success: false,
         code: "ACCESS_DENIED",
-        message: "Bu bo‘limga kirishga ruxsat yo‘q."
+        message: "Bu bo'limga kirishga ruxsat yo'q."
       });
     }
 
-    const subscription = await getActiveSubscription(
-      databaseUser.id
-    );
+    req.user.role = "student";
+
+    const subscription = await getActiveSubscription(user.id);
 
     if (!subscription) {
       return res.status(403).json({
@@ -86,7 +79,6 @@ async function requireSubscription(req, res, next) {
     req.subscription = subscription;
 
     return next();
-
   } catch (error) {
     return next(error);
   }
