@@ -13,7 +13,6 @@ const {
 
 const authenticateToken = require("./backend/middleware/auth");
 const requireSubscription = require("./backend/middleware/requireSubscription");
-const requireAdmin = require("./backend/middleware/admin");
 
 const app = express();
 
@@ -24,7 +23,7 @@ if (process.env.TRUST_PROXY === "true") {
 }
 
 // =========================================
-// CORS CONFIGURATION
+// CORS
 // =========================================
 
 const allowedOrigins = (process.env.CORS_ORIGINS || "")
@@ -62,9 +61,7 @@ app.use(cors({
 // BODY PARSING
 // =========================================
 
-app.use(express.json({
-  limit: "10mb"
-}));
+app.use(express.json({ limit: "10mb" }));
 
 app.use(express.urlencoded({
   extended: true,
@@ -72,7 +69,7 @@ app.use(express.urlencoded({
 }));
 
 // =========================================
-// PUBLIC HEALTH ROUTES
+// HEALTH CHECK
 // =========================================
 
 app.get("/api/health", (req, res) => {
@@ -129,9 +126,9 @@ function matchesPath(pathname, route) {
     pathname.startsWith(route + "/");
 }
 
+// Login talab qilinmaydigan API yo'llari.
 app.use("/api", (req, res, next) => {
-  const requestPath = req.path;
-  const fullPath = "/api" + requestPath;
+  const fullPath = "/api" + req.path;
 
   const isPublic = publicApiPaths.some(route =>
     matchesPath(fullPath, route)
@@ -144,8 +141,18 @@ app.use("/api", (req, res, next) => {
   return authenticateToken(req, res, next);
 });
 
+// Obuna talab qilinmaydigan API yo'llari.
 app.use("/api", (req, res, next) => {
   const fullPath = "/api" + req.path;
+
+  // Muhim: public API yo'llari bu tekshiruvdan o'tkazilmaydi.
+  const isPublic = publicApiPaths.some(route =>
+    matchesPath(fullPath, route)
+  );
+
+  if (isPublic) {
+    return next();
+  }
 
   const noSubscriptionRequired =
     authenticatedWithoutSubscription.some(route =>
@@ -312,7 +319,9 @@ app.use(async (req, res, next) => {
   if (!user) {
     return res.redirect(
       302,
-      isAdminPage ? "/admin/login/index.html" : "/login.html"
+      isAdminPage
+        ? "/admin/login/index.html"
+        : "/login.html"
     );
   }
 
@@ -355,19 +364,29 @@ app.get("/login.html", (req, res) => {
   );
 });
 
+// Admin login qisqa manzillari.
+app.get(
+  ["/admin/login", "/admin/login/"],
+  (req, res) => {
+    return res.redirect(
+      302,
+      "/admin/login/index.html"
+    );
+  }
+);
+
+// Admin panel qisqa manzillari.
+app.get(["/admin", "/admin/"], (req, res) => {
+  return res.redirect(
+    302,
+    "/admin/index.html"
+  );
+});
+
 app.get("/index.html", (req, res) => {
   return res.sendFile(
     path.join(__dirname, "index.html")
   );
-});
-
-// Qisqa admin manzillarini mavjud HTML sahifalariga yo'naltirish.
-app.get(["/admin/login", "/admin/login/"], (req, res) => {
-  return res.redirect(302, "/admin/login/index.html");
-});
-
-app.get(["/admin", "/admin/"], (req, res) => {
-  return res.redirect(302, "/admin/index.html");
 });
 
 // =========================================
@@ -488,7 +507,7 @@ app.use((req, res, next) => {
 });
 
 // =========================================
-// FRONTEND STATIC FILES
+// STATIC FILES
 // =========================================
 
 app.use(express.static(__dirname, {
@@ -513,7 +532,7 @@ app.use(express.static(__dirname, {
 }));
 
 // =========================================
-// 404 HANDLER
+// 404
 // =========================================
 
 app.use((req, res) => {
