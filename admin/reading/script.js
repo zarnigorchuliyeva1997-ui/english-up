@@ -2,494 +2,922 @@
 "use strict";
 
 /* =========================================
-   ENGLISH UP — READING LIBRARY
-   Local version — Firebase integration later
+   ENGLISH UP — READING LIBRARY ADMIN
+   Backend API integration
 ========================================= */
 
-const STORAGE_KEY = "englishUpAdminReadingLibrary";
+(() => {
+  const API_URL = "/api/reading-library";
+  const TOKEN_KEY = "englishUpToken";
 
-const $ = (id) => document.getElementById(id);
+  const $ = (id) => document.getElementById(id);
 
-let books = [];
-let editingBookId = null;
-let editingQuestionId = null;
-let activeBookId = null;
+  let books = [];
+  let editingBookId = null;
+  let editingQuestionId = null;
+  let activeBookId = null;
+  let activeBook = null;
+  let isLoading = false;
 
-function loadBooks() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    books = saved ? JSON.parse(saved) : [];
-    if (!Array.isArray(books)) books = [];
-  } catch (error) {
-    books = [];
-    notify("Reading ma’lumotlarini o‘qishda xatolik yuz berdi.");
-  }
-}
+  // =========================================
+  // AUTHENTICATION
+  // =========================================
 
-function saveBooks() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
-    return true;
-  } catch (error) {
-    notify("Saqlash uchun joy yetarli emas yoki brauzer xatoligi yuz berdi.");
-    return false;
-  }
-}
-
-function makeId() {
-  return "book_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
-}
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;"
-  })[char]);
-}
-
-function notify(message) {
-  let toast = $("readingToast");
-
-  if (!toast) {
-    toast = document.createElement("div");
-    toast.id = "readingToast";
-    toast.style.cssText = `
-      position:fixed;right:18px;bottom:18px;z-index:99999;
-      background:#25213a;color:white;padding:13px 18px;
-      border-radius:10px;max-width:320px;font-size:14px;
-      box-shadow:0 5px 20px #0002;
-    `;
-    document.body.appendChild(toast);
+  function getToken() {
+    return localStorage.getItem(TOKEN_KEY);
   }
 
-  toast.textContent = message;
-  toast.style.display = "block";
+  function redirectToLogin() {
+    localStorage.removeItem("englishUpToken");
+    localStorage.removeItem("englishUpAdmin");
+    window.location.href = "/admin/login/index.html";
+  }
 
-  clearTimeout(toast._timer);
-  toast._timer = setTimeout(() => {
-    toast.style.display = "none";
-  }, 3000);
-}
+  // =========================================
+  // HELPERS
+  // =========================================
 
-function formatType(type) {
-  const names = {
-    pdf: "PDF",
-    ebook: "E-Book",
-    audio: "Audio Book",
-    complete: "Complete"
-  };
-  return names[type] || type;
-}
+  function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;"
+    })[char]);
+  }
 
-function formatLevel(level) {
-  const names = {
-    beginner: "Beginner",
-    elementary: "Elementary",
-    preintermediate: "Pre-Intermediate",
-    intermediate: "Intermediate",
-    upperintermediate: "Upper-Intermediate",
-    ielts: "IELTS"
-  };
-  return names[level] || level;
-}
+  function notify(message) {
+    let toast = $("readingToast");
 
-function formatStatus(status) {
-  const names = {
-    active: "Active",
-    draft: "Draft",
-    archived: "Archived"
-  };
-  return names[status] || status;
-}
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "readingToast";
+      toast.style.cssText = `
+        position:fixed;
+        right:18px;
+        bottom:18px;
+        z-index:99999;
+        background:#25213a;
+        color:white;
+        padding:13px 18px;
+        border-radius:10px;
+        max-width:320px;
+        font-size:14px;
+        box-shadow:0 5px 20px #0002;
+      `;
+      document.body.appendChild(toast);
+    }
 
-function updateStats() {
-  $("totalBooks").textContent = books.length;
-  $("activeBooks").textContent = books.filter(b => b.status === "active").length;
-  $("pdfBooks").textContent = books.filter(b => b.type === "pdf").length;
-  $("audioBooks").textContent = books.filter(b => b.type === "audio").length;
-}
+    toast.textContent = message;
+    toast.style.display = "block";
 
-function getFilteredBooks() {
-  const search = ($("bookSearch")?.value || "").trim().toLowerCase();
-  const level = $("bookLevelFilter")?.value || "";
-  const type = $("bookTypeFilter")?.value || "";
-  const status = $("bookStatusFilter")?.value || "";
+    clearTimeout(toast._timer);
 
-  return books.filter(book => {
-    const matchesSearch =
-      (book.title || "").toLowerCase().includes(search) ||
-      (book.author || "").toLowerCase().includes(search);
+    toast._timer = setTimeout(() => {
+      toast.style.display = "none";
+    }, 3500);
+  }
 
-    return matchesSearch &&
-      (!level || book.level === level) &&
-      (!type || book.type === type) &&
-      (!status || book.status === status);
-  });
-}
+  function formatType(type) {
+    const names = {
+      pdf: "PDF",
+      ebook: "E-Book",
+      audio: "Audio Book",
+      complete: "Complete Book"
+    };
 
-function renderBooks() {
-  const tbody = $("booksTableBody");
-  if (!tbody) return;
+    return names[type] || type || "—";
+  }
 
-  const filtered = getFilteredBooks();
+  function formatStatus(status) {
+    const names = {
+      active: "Faol",
+      draft: "Qoralama",
+      archived: "Arxiv"
+    };
 
-  if (!filtered.length) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="6" class="reading-empty">
-          Hozircha kitob topilmadi.
-        </td>
-      </tr>
-    `;
-  } else {
-    tbody.innerHTML = filtered.map(book => `
-      <tr>
-        <td>
-          <strong>${escapeHTML(book.title)}</strong>
-          <small>${escapeHTML(book.author || "Muallif ko‘rsatilmagan")}</small>
-        </td>
-        <td>${escapeHTML(formatLevel(book.level))}</td>
-        <td>${escapeHTML(formatType(book.type))}</td>
-        <td>
-          <span class="book-access ${escapeHTML(book.access)}">
-            ${book.access === "free" ? "Free" : "Subscription"}
-          </span>
-        </td>
-        <td>
-          <span class="book-status ${escapeHTML(book.status)}">
-            ${escapeHTML(formatStatus(book.status))}
-          </span>
-        </td>
-        <td>
-          <button class="book-action" data-action="edit" data-id="${escapeHTML(book.id)}">Edit</button>
-          <button class="book-action" data-action="tests" data-id="${escapeHTML(book.id)}">Tests</button>
-          <button class="book-action delete-book" data-action="delete" data-id="${escapeHTML(book.id)}">Delete</button>
-        </td>
-      </tr>
+    return names[status] || status || "—";
+  }
+
+  function formatLevel(level) {
+    const names = {
+      beginner: "Beginner",
+      elementary: "Elementary",
+      "pre-intermediate": "Pre-Intermediate",
+      intermediate: "Intermediate",
+      "upper-intermediate": "Upper-Intermediate",
+      ielts: "IELTS"
+    };
+
+    return names[String(level || "").toLowerCase()] || level || "—";
+  }
+
+  function getErrorMessage(data, fallback) {
+    return data && typeof data.message === "string"
+      ? data.message
+      : fallback;
+  }
+
+  // =========================================
+  // API REQUEST
+  // =========================================
+
+  async function apiRequest(path = "", options = {}) {
+    const token = getToken();
+
+    if (!token) {
+      redirectToLogin();
+      throw new Error("Admin sessiyasi topilmadi.");
+    }
+
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      ...(options.headers || {})
+    };
+
+    if (
+      options.body &&
+      !(options.body instanceof FormData)
+    ) {
+      headers["Content-Type"] = "application/json";
+    }
+
+    let response;
+
+    try {
+      response = await fetch(`${API_URL}${path}`, {
+        ...options,
+        headers
+      });
+    } catch (error) {
+      throw new Error(
+        "Server bilan bog‘lanib bo‘lmadi. Internet aloqasini tekshiring."
+      );
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      redirectToLogin();
+      throw new Error("Admin sessiyasi yoki ruxsati yaroqsiz.");
+    }
+
+    let data;
+
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error("Serverdan noto‘g‘ri javob olindi.");
+    }
+
+    if (!response.ok || data.success === false) {
+      throw new Error(
+        getErrorMessage(data, "So‘rovni bajarishda xatolik yuz berdi.")
+      );
+    }
+
+    return data;
+  }
+
+  // =========================================
+  // STATISTICS
+  // =========================================
+
+  function updateStats() {
+    $("totalBooks").textContent = books.length;
+
+    $("activeBooks").textContent = books.filter(
+      book => book.status === "active"
+    ).length;
+
+    $("pdfBooks").textContent = books.filter(
+      book => book.type === "pdf"
+    ).length;
+
+    $("audioBooks").textContent = books.filter(
+      book => book.type === "audio"
+    ).length;
+  }
+
+  // =========================================
+  // FILTERS
+  // =========================================
+
+  function getFilteredBooks() {
+    const search = ($("bookSearch")?.value || "")
+      .trim()
+      .toLowerCase();
+
+    const level = $("bookLevelFilter")?.value || "";
+    const type = $("bookTypeFilter")?.value || "";
+    const status = $("bookStatusFilter")?.value || "";
+
+    return books.filter(book => {
+      const title = String(book.title || "").toLowerCase();
+      const author = String(book.author || "").toLowerCase();
+
+      const matchesSearch =
+        !search ||
+        title.includes(search) ||
+        author.includes(search);
+
+      const matchesLevel =
+        !level || book.level === level;
+
+      const matchesType =
+        !type || book.type === type;
+
+      const matchesStatus =
+        !status || book.status === status;
+
+      return (
+        matchesSearch &&
+        matchesLevel &&
+        matchesType &&
+        matchesStatus
+      );
+    });
+  }
+
+  // =========================================
+  // RENDER BOOKS
+  // =========================================
+
+  function renderBooks() {
+    const tbody = $("booksTableBody");
+
+    if (!tbody) return;
+
+    const filtered = getFilteredBooks();
+
+    if (!filtered.length) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" class="reading-empty">
+            Hozircha kitob topilmadi.
+          </td>
+        </tr>
+      `;
+    } else {
+      tbody.innerHTML = filtered.map(book => `
+        <tr>
+          <td>
+            <strong>${escapeHTML(book.title)}</strong>
+            <small>
+              ${escapeHTML(book.author || "Muallif ko‘rsatilmagan")}
+            </small>
+          </td>
+
+          <td>${escapeHTML(formatLevel(book.level))}</td>
+
+          <td>${escapeHTML(formatType(book.type))}</td>
+
+          <td>
+            <span class="book-access ${escapeHTML(book.access)}">
+              ${book.access === "free" ? "Free" : "Subscription"}
+            </span>
+          </td>
+
+          <td>
+            <span class="book-status ${escapeHTML(book.status)}">
+              ${escapeHTML(formatStatus(book.status))}
+            </span>
+          </td>
+
+          <td>
+            <button
+              type="button"
+              class="book-action"
+              data-action="edit"
+              data-id="${escapeHTML(book.id)}">
+              Edit
+            </button>
+
+            <button
+              type="button"
+              class="book-action"
+              data-action="tests"
+              data-id="${escapeHTML(book.id)}">
+              Tests
+            </button>
+
+            <button
+              type="button"
+              class="book-action delete-book"
+              data-action="delete"
+              data-id="${escapeHTML(book.id)}">
+              Delete
+            </button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    $("bookCount").textContent = filtered.length;
+    updateStats();
+  }
+
+  // =========================================
+  // LOAD BOOKS
+  // =========================================
+
+  async function loadBooks() {
+    if (isLoading) return;
+
+    isLoading = true;
+
+    const refreshButton = $("refreshBooks");
+
+    if (refreshButton) {
+      refreshButton.disabled = true;
+    }
+
+    try {
+      const data = await apiRequest("/admin/all");
+
+      books = Array.isArray(data.books)
+        ? data.books
+        : [];
+
+      renderBooks();
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      isLoading = false;
+
+      if (refreshButton) {
+        refreshButton.disabled = false;
+      }
+    }
+  }
+
+  // =========================================
+  // BOOK FORM
+  // =========================================
+
+  function openBookForm(book = null) {
+    const form = $("bookForm");
+
+    if (!form) return;
+
+    form.reset();
+
+    editingBookId = book ? String(book.id) : null;
+
+    $("bookFormTitle").textContent = book
+      ? "Kitobni tahrirlash"
+      : "Yangi kitob qo‘shish";
+
+    $("bookId").value = book?.id || "";
+    $("bookTitle").value = book?.title || "";
+    $("bookAuthor").value = book?.author || "";
+    $("bookLevel").value = book?.level || "Beginner";
+    $("bookCategory").value = book?.category || "Stories";
+    $("bookType").value = book?.type || "pdf";
+    $("bookPages").value = book?.pages ?? "";
+    $("bookDescription").value = book?.description || "";
+    $("bookContent").value = book?.content || "";
+    $("bookAudioUrl").value = book?.audioUrl || "";
+    $("bookAccess").value = book?.access || "free";
+    $("bookStatus").value = book?.status || "draft";
+
+    $("bookFormPanel").style.display = "block";
+
+    $("bookFormPanel").scrollIntoView({
+      behavior: "smooth",
+      block: "start"
+    });
+  }
+
+  function closeBookForm() {
+    $("bookFormPanel").style.display = "none";
+    $("bookForm")?.reset();
+
+    editingBookId = null;
+
+    if ($("bookId")) {
+      $("bookId").value = "";
+    }
+  }
+
+  function hasSelectedFiles() {
+    return [
+      "bookCover",
+      "bookPdf",
+      "bookAudio"
+    ].some(id => {
+      const input = $(id);
+      return input?.files?.length > 0;
+    });
+  }
+
+  async function handleBookSubmit(event) {
+    event.preventDefault();
+
+    const title = $("bookTitle").value.trim();
+
+    if (!title) {
+      notify("Kitob nomini kiriting.");
+      return;
+    }
+
+    if (hasSelectedFiles()) {
+      notify(
+        "Fayl yuklash hali backend bilan ulanmagan. Hozircha fayl maydonlarini bo‘sh qoldiring."
+      );
+      return;
+    }
+
+    const bookData = {
+      title,
+      author: $("bookAuthor").value.trim(),
+      level: $("bookLevel").value,
+      category: $("bookCategory").value,
+      type: $("bookType").value,
+      pages: $("bookPages").value
+        ? Number($("bookPages").value)
+        : null,
+      description: $("bookDescription").value.trim(),
+      content: $("bookContent").value,
+      audioUrl: $("bookAudioUrl").value.trim(),
+      access: $("bookAccess").value,
+      status: $("bookStatus").value
+    };
+
+    const submitButton = $("bookForm").querySelector(
+      'button[type="submit"]'
+    );
+
+    if (submitButton) {
+      submitButton.disabled = true;
+    }
+
+    try {
+      if (editingBookId) {
+        await apiRequest(`/${encodeURIComponent(editingBookId)}`, {
+          method: "PATCH",
+          body: JSON.stringify(bookData)
+        });
+
+        notify("Kitob muvaffaqiyatli yangilandi.");
+      } else {
+        await apiRequest("", {
+          method: "POST",
+          body: JSON.stringify(bookData)
+        });
+
+        notify("Yangi kitob muvaffaqiyatli qo‘shildi.");
+      }
+
+      closeBookForm();
+      await loadBooks();
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      if (submitButton) {
+        submitButton.disabled = false;
+      }
+    }
+  }
+
+  // =========================================
+  // DELETE BOOK
+  // =========================================
+
+  async function deleteBook(id) {
+    const book = books.find(
+      item => String(item.id) === String(id)
+    );
+
+    if (!book) return;
+
+    if (!confirm(
+      `"${book.title}" kitobini o‘chirmoqchimisiz?`
+    )) {
+      return;
+    }
+
+    try {
+      await apiRequest(`/${encodeURIComponent(id)}`, {
+        method: "DELETE"
+      });
+
+      if (String(activeBookId) === String(id)) {
+        closeBookTests();
+      }
+
+      notify("Kitob o‘chirildi.");
+      await loadBooks();
+    } catch (error) {
+      notify(error.message);
+    }
+  }
+
+  // =========================================
+  // BOOK QUESTIONS
+  // =========================================
+
+  async function openBookTests(book) {
+    if (!book) return;
+
+    activeBookId = String(book.id);
+    activeBook = book;
+    editingQuestionId = null;
+
+    $("bookTestsTitle").textContent =
+      `${book.title} — Tests`;
+
+    $("bookTestsPanel").style.display = "block";
+
+    $("bookTestForm")?.reset();
+    $("bookQuestionId").value = "";
+
+    try {
+      const data = await apiRequest(
+        `/${encodeURIComponent(activeBookId)}`
+      );
+
+      activeBook = data.book;
+
+      renderBookQuestions();
+
+      $("bookTestsPanel").scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+    } catch (error) {
+      notify(error.message);
+    }
+  }
+
+  function closeBookTests() {
+    $("bookTestsPanel").style.display = "none";
+
+    $("bookTestForm")?.reset();
+
+    activeBookId = null;
+    activeBook = null;
+    editingQuestionId = null;
+
+    if ($("bookQuestionId")) {
+      $("bookQuestionId").value = "";
+    }
+  }
+
+  function renderBookQuestions() {
+    const list = $("bookTestsList");
+
+    if (!list || !activeBook) return;
+
+    const questions = Array.isArray(activeBook.questions)
+      ? activeBook.questions
+      : [];
+
+    $("bookTestCount").textContent = questions.length;
+
+    if (!questions.length) {
+      list.innerHTML = `
+        <p class="reading-empty">
+          Hozircha test savollari mavjud emas.
+        </p>
+      `;
+      return;
+    }
+
+    list.innerHTML = questions.map((question, index) => `
+      <div class="reading-question-item">
+        <strong>
+          ${index + 1}. ${escapeHTML(question.text)}
+        </strong>
+
+        <p>A) ${escapeHTML(question.options?.A || "")}</p>
+        <p>B) ${escapeHTML(question.options?.B || "")}</p>
+        <p>C) ${escapeHTML(question.options?.C || "")}</p>
+        <p>D) ${escapeHTML(question.options?.D || "")}</p>
+
+        <p class="correct-answer">
+          To‘g‘ri javob:
+          ${escapeHTML(question.correct)}
+        </p>
+
+        <p>
+          Ball: ${escapeHTML(question.points ?? 1)}
+        </p>
+
+        ${
+          question.explanation
+            ? `<small>${escapeHTML(question.explanation)}</small>`
+            : ""
+        }
+
+        <div>
+          <button
+            type="button"
+            class="book-action"
+            data-question-action="edit"
+            data-id="${escapeHTML(question.id)}">
+            Edit
+          </button>
+
+          <button
+            type="button"
+            class="book-action delete-book"
+            data-question-action="delete"
+            data-id="${escapeHTML(question.id)}">
+            Delete
+          </button>
+        </div>
+      </div>
     `).join("");
   }
 
-  $("bookCount").textContent = `${filtered.length} ta kitob`;
-  updateStats();
-}
+  // =========================================
+  // QUESTION FORM
+  // =========================================
 
-function openBookForm(book = null) {
-  const form = $("bookForm");
-  if (!form) return;
+  function resetQuestionForm() {
+    $("bookTestForm")?.reset();
 
-  form.reset();
-  editingBookId = book ? book.id : null;
+    $("bookQuestionId").value = "";
 
-  $("bookFormTitle").textContent = book ? "Edit Book" : "Add New Book";
+    editingQuestionId = null;
 
-  if (book) {
-    $("bookId").value = book.id;
-    $("bookTitle").value = book.title || "";
-    $("bookAuthor").value = book.author || "";
-    $("bookLevel").value = book.level || "beginner";
-    $("bookCategory").value = book.category || "";
-    $("bookType").value = book.type || "pdf";
-    $("bookPages").value = book.pages || "";
-    $("bookDescription").value = book.description || "";
-    $("bookContent").value = book.content || "";
-    $("bookAudioUrl").value = book.audioUrl || "";
-    $("bookAccess").value = book.access || "free";
-    $("bookStatus").value = book.status || "draft";
-  } else {
-    $("bookId").value = "";
-    $("bookStatus").value = "draft";
-    $("bookAccess").value = "free";
+    $("bookQuestionPoints").value = "1";
+    $("bookCorrectAnswer").value = "A";
   }
 
-  $("bookFormPanel").style.display = "block";
-  $("bookFormPanel").scrollIntoView({ behavior: "smooth", block: "start" });
-}
+  async function handleQuestionSubmit(event) {
+    event.preventDefault();
 
-function closeBookForm() {
-  $("bookFormPanel").style.display = "none";
-  $("bookForm")?.reset();
-  editingBookId = null;
-}
+    if (!activeBookId || !activeBook) {
+      notify("Avval kitobni tanlang.");
+      return;
+    }
 
-function getSelectedFileName(id, oldName) {
-  const input = $(id);
-  return input?.files?.[0]?.name || oldName || "";
-}
+    const text = $("bookQuestionText").value.trim();
 
-function handleBookSubmit(event) {
-  event.preventDefault();
+    const options = {
+      A: $("bookOptionA").value.trim(),
+      B: $("bookOptionB").value.trim(),
+      C: $("bookOptionC").value.trim(),
+      D: $("bookOptionD").value.trim()
+    };
 
-  const title = $("bookTitle").value.trim();
+    const correct = $("bookCorrectAnswer").value;
+    const points = Number($("bookQuestionPoints").value);
+    const explanation = $("bookQuestionExplanation").value.trim();
 
-  if (!title) {
-    notify("Kitob nomini kiriting.");
-    return;
-  }
+    if (
+      !text ||
+      !options.A ||
+      !options.B ||
+      !options.C ||
+      !options.D
+    ) {
+      notify("Savol va barcha 4 ta javob variantini kiriting.");
+      return;
+    }
 
-  const oldBook = editingBookId
-    ? books.find(book => book.id === editingBookId)
-    : null;
+    if (!Number.isFinite(points) || points <= 0) {
+      notify("Savol uchun ball 0 dan katta bo‘lishi kerak.");
+      return;
+    }
 
-  const book = {
-    id: editingBookId || makeId(),
-    title,
-    author: $("bookAuthor").value.trim(),
-    level: $("bookLevel").value,
-    category: $("bookCategory").value.trim(),
-    type: $("bookType").value,
-    pages: $("bookPages").value,
-    description: $("bookDescription").value.trim(),
-    content: $("bookContent").value,
-    audioUrl: $("bookAudioUrl").value.trim(),
-    access: $("bookAccess").value,
-    status: $("bookStatus").value,
+    const questionData = {
+      text,
+      options,
+      correct,
+      points,
+      explanation
+    };
 
-    coverName: getSelectedFileName("bookCover", oldBook?.coverName),
-    pdfName: getSelectedFileName("bookPdf", oldBook?.pdfName),
-    audioName: getSelectedFileName("bookAudio", oldBook?.audioName),
-
-    questions: oldBook?.questions || [],
-    createdAt: oldBook?.createdAt || new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  };
-
-  if (oldBook) {
-    books = books.map(item => item.id === editingBookId ? book : item);
-  } else {
-    books.unshift(book);
-  }
-
-  if (!saveBooks()) return;
-
-  renderBooks();
-  closeBookForm();
-  notify(oldBook ? "Kitob yangilandi." : "Yangi kitob qo‘shildi.");
-}
-
-function deleteBook(id) {
-  const book = books.find(item => item.id === id);
-  if (!book) return;
-
-  if (!confirm(`"${book.title}" kitobini o‘chirmoqchimisiz?`)) return;
-
-  books = books.filter(item => item.id !== id);
-
-  if (saveBooks()) {
-    renderBooks();
-    notify("Kitob o‘chirildi.");
-  }
-}
-
-/* =========================================
-   BOOK TEST QUESTIONS
-========================================= */
-
-function openBookTests(book) {
-  activeBookId = book.id;
-  editingQuestionId = null;
-
-  $("bookTestsTitle").textContent = `${book.title} — Tests`;
-  $("bookTestsPanel").style.display = "block";
-
-  $("bookTestForm")?.reset();
-  $("bookQuestionId").value = "";
-
-  renderBookQuestions();
-  $("bookTestsPanel").scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function closeBookTests() {
-  $("bookTestsPanel").style.display = "none";
-  activeBookId = null;
-  editingQuestionId = null;
-}
-
-function getActiveBook() {
-  return books.find(book => book.id === activeBookId);
-}
-
-function renderBookQuestions() {
-  const book = getActiveBook();
-  const list = $("bookTestsList");
-
-  if (!book || !list) return;
-
-  const questions = book.questions || [];
-
-  $("bookTestCount").textContent = `${questions.length} ta savol`;
-
-  if (!questions.length) {
-    list.innerHTML = `<p class="reading-empty">Hozircha test savollari yo‘q.</p>`;
-    return;
-  }
-
-  list.innerHTML = questions.map((question, index) => `
-    <div class="reading-question-item">
-      <strong>${index + 1}. ${escapeHTML(question.text)}</strong>
-      <p>A) ${escapeHTML(question.options.A)}</p>
-      <p>B) ${escapeHTML(question.options.B)}</p>
-      <p>C) ${escapeHTML(question.options.C)}</p>
-      <p>D) ${escapeHTML(question.options.D)}</p>
-      <p class="correct-answer">
-        Correct answer: ${escapeHTML(question.correct)}
-      </p>
-      ${question.explanation ? `<small>${escapeHTML(question.explanation)}</small>` : ""}
-      <div>
-        <button class="book-action" data-question-action="edit" data-id="${escapeHTML(question.id)}">Edit</button>
-        <button class="book-action delete-book" data-question-action="delete" data-id="${escapeHTML(question.id)}">Delete</button>
-      </div>
-    </div>
-  `).join("");
-}
-
-function handleQuestionSubmit(event) {
-  event.preventDefault();
-
-  const book = getActiveBook();
-  if (!book) {
-    notify("Avval kitobni tanlang.");
-    return;
-  }
-
-  const text = $("bookQuestionText").value.trim();
-  const A = $("bookOptionA").value.trim();
-  const B = $("bookOptionB").value.trim();
-  const C = $("bookOptionC").value.trim();
-  const D = $("bookOptionD").value.trim();
-
-  if (!text || !A || !B || !C || !D) {
-    notify("Savol va barcha 4 ta javob variantini to‘ldiring.");
-    return;
-  }
-
-  const question = {
-    id: editingQuestionId || makeId(),
-    text,
-    options: { A, B, C, D },
-    correct: $("bookCorrectAnswer").value,
-    points: Number($("bookQuestionPoints").value) || 1,
-    explanation: $("bookQuestionExplanation").value.trim()
-  };
-
-  book.questions = book.questions || [];
-
-  if (editingQuestionId) {
-    book.questions = book.questions.map(item =>
-      item.id === editingQuestionId ? question : item
+    const submitButton = $("bookTestForm").querySelector(
+      'button[type="submit"]'
     );
-  } else {
-    book.questions.push(question);
+
+    if (submitButton) {
+      submitButton.disabled = true;
+    }
+
+    try {
+      if (editingQuestionId) {
+        await apiRequest(
+          `/${encodeURIComponent(activeBookId)}/questions/${encodeURIComponent(editingQuestionId)}`,
+          {
+            method: "PUT",
+            body: JSON.stringify(questionData)
+          }
+        );
+
+        notify("Test savoli yangilandi.");
+      } else {
+        await apiRequest(
+          `/${encodeURIComponent(activeBookId)}/questions`,
+          {
+            method: "POST",
+            body: JSON.stringify(questionData)
+          }
+        );
+
+        notify("Yangi test savoli qo‘shildi.");
+      }
+
+      resetQuestionForm();
+
+      const data = await apiRequest(
+        `/${encodeURIComponent(activeBookId)}`
+      );
+
+      activeBook = data.book;
+      renderBookQuestions();
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      if (submitButton) {
+        submitButton.disabled = false;
+      }
+    }
   }
 
-  book.updatedAt = new Date().toISOString();
+  function editBookQuestion(id) {
+    const question = activeBook?.questions?.find(
+      item => String(item.id) === String(id)
+    );
 
-  if (!saveBooks()) return;
+    if (!question) return;
 
-  $("bookTestForm").reset();
-  $("bookQuestionId").value = "";
-  editingQuestionId = null;
+    editingQuestionId = String(question.id);
 
-  renderBookQuestions();
-  notify("Test savoli saqlandi.");
-}
+    $("bookQuestionId").value = question.id;
+    $("bookQuestionText").value = question.text || "";
 
-function editBookQuestion(id) {
-  const book = getActiveBook();
-  const question = book?.questions?.find(item => item.id === id);
-  if (!question) return;
+    $("bookOptionA").value = question.options?.A || "";
+    $("bookOptionB").value = question.options?.B || "";
+    $("bookOptionC").value = question.options?.C || "";
+    $("bookOptionD").value = question.options?.D || "";
 
-  editingQuestionId = id;
+    $("bookCorrectAnswer").value = question.correct || "A";
+    $("bookQuestionPoints").value = question.points ?? 1;
+    $("bookQuestionExplanation").value =
+      question.explanation || "";
 
-  $("bookQuestionId").value = id;
-  $("bookQuestionText").value = question.text;
-  $("bookOptionA").value = question.options.A;
-  $("bookOptionB").value = question.options.B;
-  $("bookOptionC").value = question.options.C;
-  $("bookOptionD").value = question.options.D;
-  $("bookCorrectAnswer").value = question.correct;
-  $("bookQuestionPoints").value = question.points;
-  $("bookQuestionExplanation").value = question.explanation || "";
-
-  $("bookTestForm").scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function deleteBookQuestion(id) {
-  const book = getActiveBook();
-  if (!book) return;
-
-  if (!confirm("Ushbu test savolini o‘chirmoqchimisiz?")) return;
-
-  book.questions = (book.questions || []).filter(item => item.id !== id);
-
-  if (saveBooks()) {
-    renderBookQuestions();
-    notify("Test savoli o‘chirildi.");
+    $("bookTestForm").scrollIntoView({
+      behavior: "smooth",
+      block: "start"
+    });
   }
-}
 
-/* =========================================
-   EVENT LISTENERS
-========================================= */
+  async function deleteBookQuestion(id) {
+    if (!activeBookId || !activeBook) return;
 
-function bindEvents() {
-  $("bookForm")?.addEventListener("submit", handleBookSubmit);
-  $("bookTestForm")?.addEventListener("submit", handleQuestionSubmit);
+    if (!confirm("Ushbu test savolini o‘chirmoqchimisiz?")) {
+      return;
+    }
 
-  $("addBookBtn")?.addEventListener("click", () => openBookForm());
-  $("closeBookForm")?.addEventListener("click", closeBookForm);
-  $("cancelBookForm")?.addEventListener("click", closeBookForm);
+    try {
+      await apiRequest(
+        `/${encodeURIComponent(activeBookId)}/questions/${encodeURIComponent(id)}`,
+        {
+          method: "DELETE"
+        }
+      );
 
-  $("closeBookTests")?.addEventListener("click", closeBookTests);
+      const data = await apiRequest(
+        `/${encodeURIComponent(activeBookId)}`
+      );
 
-  $("bookSearch")?.addEventListener("input", renderBooks);
-  $("bookLevelFilter")?.addEventListener("change", renderBooks);
-  $("bookTypeFilter")?.addEventListener("change", renderBooks);
-  $("bookStatusFilter")?.addEventListener("change", renderBooks);
+      activeBook = data.book;
 
-  $("refreshBooks")?.addEventListener("click", () => {
+      renderBookQuestions();
+
+      notify("Test savoli o‘chirildi.");
+    } catch (error) {
+      notify(error.message);
+    }
+  }
+
+  // =========================================
+  // EVENT LISTENERS
+  // =========================================
+
+  function bindEvents() {
+    $("bookForm")?.addEventListener(
+      "submit",
+      handleBookSubmit
+    );
+
+    $("bookTestForm")?.addEventListener(
+      "submit",
+      handleQuestionSubmit
+    );
+
+    $("addBookBtn")?.addEventListener("click", () => {
+      openBookForm();
+    });
+
+    $("closeBookForm")?.addEventListener(
+      "click",
+      closeBookForm
+    );
+
+    $("cancelBookForm")?.addEventListener(
+      "click",
+      closeBookForm
+    );
+
+    $("closeBookTests")?.addEventListener(
+      "click",
+      closeBookTests
+    );
+
+    $("cancelBookQuestion")?.addEventListener(
+      "click",
+      resetQuestionForm
+    );
+
+    $("bookSearch")?.addEventListener(
+      "input",
+      renderBooks
+    );
+
+    $("bookLevelFilter")?.addEventListener(
+      "change",
+      renderBooks
+    );
+
+    $("bookTypeFilter")?.addEventListener(
+      "change",
+      renderBooks
+    );
+
+    $("bookStatusFilter")?.addEventListener(
+      "change",
+      renderBooks
+    );
+
+    $("refreshBooks")?.addEventListener(
+      "click",
+      loadBooks
+    );
+
+    $("booksTableBody")?.addEventListener(
+      "click",
+      event => {
+        const button = event.target.closest(
+          "button[data-action]"
+        );
+
+        if (!button) return;
+
+        const id = button.dataset.id;
+        const action = button.dataset.action;
+
+        const book = books.find(
+          item => String(item.id) === String(id)
+        );
+
+        if (action === "edit" && book) {
+          openBookForm(book);
+        }
+
+        if (action === "tests" && book) {
+          openBookTests(book);
+        }
+
+        if (action === "delete") {
+          deleteBook(id);
+        }
+      }
+    );
+
+    $("bookTestsList")?.addEventListener(
+      "click",
+      event => {
+        const button = event.target.closest(
+          "button[data-question-action]"
+        );
+
+        if (!button) return;
+
+        const id = button.dataset.id;
+        const action = button.dataset.questionAction;
+
+        if (action === "edit") {
+          editBookQuestion(id);
+        }
+
+        if (action === "delete") {
+          deleteBookQuestion(id);
+        }
+      }
+    );
+  }
+
+  // =========================================
+  // INITIALIZE
+  // =========================================
+
+  document.addEventListener("DOMContentLoaded", () => {
+    bindEvents();
     loadBooks();
-    renderBooks();
-    notify("Kitoblar ro‘yxati yangilandi.");
   });
-
-  $("booksTableBody")?.addEventListener("click", event => {
-    const button = event.target.closest("button[data-action]");
-    if (!button) return;
-
-    const id = button.dataset.id;
-    const action = button.dataset.action;
-    const book = books.find(item => item.id === id);
-
-    if (action === "edit" && book) openBookForm(book);
-    if (action === "tests" && book) openBookTests(book);
-    if (action === "delete") deleteBook(id);
-  });
-
-  $("booksTableBody")?.addEventListener("click", event => {
-    const button = event.target.closest("button[data-question-action]");
-    if (!button) return;
-
-    const id = button.dataset.id;
-
-    if (button.dataset.questionAction === "edit") {
-      editBookQuestion(id);
-    }
-
-    if (button.dataset.questionAction === "delete") {
-      deleteBookQuestion(id);
-    }
-  });
-}
-
-/* =========================================
-   INITIALIZE
-========================================= */
-
-document.addEventListener("DOMContentLoaded", () => {
-  loadBooks();
-  bindEvents();
-  renderBooks();
-});
+})();
