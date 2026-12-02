@@ -1,40 +1,47 @@
-/* =====================================
-   ENGLISH UP — ADMIN VOCABULARY
-   ===================================== */
+
+"use strict";
 
 (() => {
-    "use strict";
+    const $ = id => document.getElementById(id);
 
-    const $ = (id) => document.getElementById(id);
-
-    let words = [];
-    let editingWordId = null;
-
-    const STORAGE_KEY = "englishUpAdminVocabulary";
+    const API_URL = "/api/vocabulary";
+    const TOKEN_KEY = "englishUpToken";
 
     const levelNames = {
         beginner: "Beginner",
         elementary: "Elementary",
-        pre_intermediate: "Pre-Intermediate",
+        "pre-intermediate": "Pre-Intermediate",
         intermediate: "Intermediate",
-        upper_intermediate: "Upper-Intermediate",
+        "upper-intermediate": "Upper-Intermediate",
         ielts: "IELTS"
     };
 
-    const categoryNames = {
-        general: "General",
-        family: "Family",
-        home: "Home",
-        school: "School",
-        food: "Food",
-        colors: "Colors",
-        clothes: "Clothes",
-        verbs: "Verbs",
-        adjectives: "Adjectives"
-    };
+    let words = [];
+    let editingWordId = null;
+    let loading = false;
+    let saving = false;
+
+    // =====================================
+    // AUTHENTICATION
+    // =====================================
+
+    function getToken() {
+        return localStorage.getItem(TOKEN_KEY);
+    }
+
+    function redirectToLogin() {
+        localStorage.removeItem("englishUpToken");
+        localStorage.removeItem("englishUpAdmin");
+
+        window.location.replace("/admin/login/index.html");
+    }
+
+    // =====================================
+    // HELPERS
+    // =====================================
 
     function escapeHTML(value) {
-        return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        return String(value ?? "").replace(/[&<>"']/g, char => ({
             "&": "&amp;",
             "<": "&lt;",
             ">": "&gt;",
@@ -44,73 +51,86 @@
     }
 
     function showToast(message, type = "success") {
-        if (typeof window.showToast === "function") {
-            window.showToast(message, type);
+        const toast = $("toastMessage");
+
+        if (!toast) {
+            console.log(message);
             return;
         }
 
-        let toast = $("vocabularyToast");
-
-        if (!toast) {
-            toast = document.createElement("div");
-            toast.id = "vocabularyToast";
-            toast.style.cssText = `
-                position:fixed;
-                right:20px;
-                bottom:20px;
-                z-index:99999;
-                max-width:320px;
-                padding:13px 18px;
-                border-radius:10px;
-                background:#29243b;
-                color:white;
-                font-size:13px;
-                box-shadow:0 5px 20px #0002;
-            `;
-            document.body.appendChild(toast);
-        }
-
         toast.textContent = message;
-        toast.style.display = "block";
+        toast.classList.add("show");
 
-        clearTimeout(toast._timer);
-        toast._timer = setTimeout(() => {
-            toast.style.display = "none";
+        toast.dataset.type = type;
+
+        clearTimeout(showToast.timer);
+
+        showToast.timer = setTimeout(() => {
+            toast.classList.remove("show");
         }, 3000);
     }
 
-    function loadWords() {
-        try {
-            const saved = localStorage.getItem(STORAGE_KEY);
-            words = saved ? JSON.parse(saved) : [];
-
-            if (!Array.isArray(words)) {
-                words = [];
-            }
-        } catch (error) {
-            console.error("Vocabulary loading error:", error);
-            words = [];
-        }
-    }
-
-    function saveWords() {
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(words));
-            return true;
-        } catch (error) {
-            console.error("Vocabulary saving error:", error);
-            showToast("Ma'lumotni saqlash imkoni bo'lmadi.", "error");
-            return false;
-        }
+    function normalizeWord(item) {
+        return {
+            id: String(item.id),
+            english: item.word || "",
+            uzbek: item.translation || "",
+            pronunciation: item.pronunciation || "",
+            level: item.level || "",
+            day: Number(item.day_number),
+            example: item.example || "",
+            createdAt: item.created_at || null
+        };
     }
 
     function getLevelName(level) {
         return levelNames[level] || level || "—";
     }
 
-    function getCategoryName(category) {
-        return categoryNames[category] || category || "—";
+    async function apiRequest(path = "", options = {}) {
+        const token = getToken();
+
+        if (!token) {
+            redirectToLogin();
+            throw new Error("Admin session expired.");
+        }
+
+        const headers = {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+            ...options.headers
+        };
+
+        if (options.body !== undefined) {
+            headers["Content-Type"] = "application/json";
+        }
+
+        const response = await fetch(`${API_URL}${path}`, {
+            ...options,
+            headers,
+            credentials: "same-origin",
+            cache: "no-store"
+        });
+
+        const data = await response.json().catch(() => null);
+
+        if (response.status === 401 || response.status === 403) {
+            redirectToLogin();
+            throw new Error("Admin authorization failed.");
+        }
+
+        if (!response.ok || !data || data.success !== true) {
+            throw new Error(
+                data?.message || "Vocabulary server request failed."
+            );
+        }
+
+        return data;
     }
+
+    // =====================================
+    // STATISTICS
+    // =====================================
 
     function updateStatistics() {
         const total = words.length;
@@ -121,23 +141,26 @@
 
         const other = total - beginner;
 
-        const categories = new Set(
-            words.map(word => word.category).filter(Boolean)
+        const levels = new Set(
+            words.map(word => word.level).filter(Boolean)
         ).size;
 
-        if ($("totalWords")) $("totalWords").textContent = total;
-        if ($("beginnerWords")) $("beginnerWords").textContent = beginner;
-        if ($("otherWords")) $("otherWords").textContent = other;
-        if ($("wordCategories")) $("wordCategories").textContent = categories;
+        $("totalWords").textContent = total;
+        $("beginnerWords").textContent = beginner;
+        $("otherWords").textContent = other;
+        $("wordCategories").textContent = levels;
     }
 
+    // =====================================
+    // FILTERS
+    // =====================================
+
     function getFilteredWords() {
-        const search = ($("wordSearch")?.value || "")
+        const search = $("wordSearch").value
             .trim()
             .toLowerCase();
 
-        const level = $("wordLevelFilter")?.value || "";
-        const category = $("wordCategoryFilter")?.value || "";
+        const level = $("wordLevelFilter").value;
 
         return words.filter(word => {
             const searchable = [
@@ -147,48 +170,45 @@
                 word.example
             ].join(" ").toLowerCase();
 
-            const matchesSearch = !search || searchable.includes(search);
-            const matchesLevel = !level || word.level === level;
-            const matchesCategory = !category || word.category === category;
+            const matchesSearch =
+                !search || searchable.includes(search);
 
-            return matchesSearch && matchesLevel && matchesCategory;
+            const matchesLevel =
+                level === "all" || word.level === level;
+
+            return matchesSearch && matchesLevel;
         });
     }
 
+    // =====================================
+    // RENDER TABLE
+    // =====================================
+
     function renderWords() {
         const tbody = $("wordsTableBody");
-        if (!tbody) return;
 
         const filtered = getFilteredWords();
 
-        if ($("wordCount")) {
-            $("wordCount").textContent =
-                `${filtered.length} ta so'z`;
-        }
+        $("wordCount").textContent =
+            `${filtered.length} ta so'z`;
 
-        if (filtered.length === 0) {
+        if (!filtered.length) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="8">
-                        <div class="vocabulary-empty">
-                            <strong>Hozircha so'zlar mavjud emas</strong>
-                            <p>Yangi so'z qo'shish uchun yuqoridagi tugmani bosing.</p>
-                        </div>
+                    <td colspan="6" class="empty-state">
+                        Hozircha so'zlar mavjud emas.
                     </td>
                 </tr>
             `;
-
             return;
         }
 
-        tbody.innerHTML = filtered.map((word, index) => `
+        tbody.innerHTML = filtered.map(word => `
             <tr>
-                <td>${index + 1}</td>
-
                 <td>
-                    <span class="word-english">
+                    <strong class="word-english">
                         ${escapeHTML(word.english)}
-                    </span>
+                    </strong>
                 </td>
 
                 <td>
@@ -198,9 +218,7 @@
                 </td>
 
                 <td>
-                    <span class="word-pronunciation">
-                        ${escapeHTML(word.pronunciation || "—")}
-                    </span>
+                    ${escapeHTML(word.pronunciation || "—")}
                 </td>
 
                 <td>
@@ -208,8 +226,6 @@
                         ${escapeHTML(getLevelName(word.level))}
                     </span>
                 </td>
-
-                <td>${escapeHTML(getCategoryName(word.category))}</td>
 
                 <td>${escapeHTML(word.day || "—")}</td>
 
@@ -239,41 +255,88 @@
         renderWords();
     }
 
-    function openWordForm(word = null) {
-        const panel = $("wordFormPanel");
-        const form = $("wordForm");
+    // =====================================
+    // LOAD WORDS
+    // =====================================
 
-        if (!panel || !form) return;
+    async function loadWords() {
+        if (loading) return;
+
+        loading = true;
+
+        $("refreshWords").disabled = true;
+
+        $("wordsTableBody").innerHTML = `
+            <tr>
+                <td colspan="6" class="empty-state">
+                    Lug'at yuklanmoqda...
+                </td>
+            </tr>
+        `;
+
+        try {
+            const data = await apiRequest("/admin/all");
+
+            if (!Array.isArray(data.words)) {
+                throw new Error("Server returned invalid vocabulary data.");
+            }
+
+            words = data.words.map(normalizeWord);
+
+            updatePage();
+
+        } catch (error) {
+            console.error("Vocabulary loading error:", error);
+
+            $("wordsTableBody").innerHTML = `
+                <tr>
+                    <td colspan="6" class="empty-state">
+                        ${escapeHTML(error.message)}
+                    </td>
+                </tr>
+            `;
+
+            showToast(error.message, "error");
+
+        } finally {
+            loading = false;
+            $("refreshWords").disabled = false;
+        }
+    }
+
+    // =====================================
+    // FORM
+    // =====================================
+
+    function openWordForm(word = null) {
+        const form = $("wordForm");
+        const panel = $("wordFormPanel");
 
         form.reset();
 
         editingWordId = word ? word.id : null;
 
-        if ($("wordFormTitle")) {
-            $("wordFormTitle").textContent =
-                word ? "So'zni tahrirlash" : "Yangi so'z qo'shish";
-        }
+        $("wordId").value = word?.id || "";
 
-        if ($("wordId")) {
-            $("wordId").value = word?.id || "";
-        }
+        $("wordFormTitle").textContent = word
+            ? "So'zni tahrirlash"
+            : "Yangi so'z qo'shish";
 
         if (word) {
-            $("wordEnglish").value = word.english || "";
-            $("wordUzbek").value = word.uzbek || "";
-            $("wordPronunciation").value = word.pronunciation || "";
-            $("wordType").value = word.type || "";
-            $("wordLevel").value = word.level || "beginner";
-            $("wordCategory").value = word.category || "general";
-            $("wordDay").value = word.day || "";
-            $("wordExample").value = word.example || "";
-            $("wordExampleUzbek").value = word.exampleUzbek || "";
+            $("wordEnglish").value = word.english;
+            $("wordUzbek").value = word.uzbek;
+            $("wordPronunciation").value = word.pronunciation;
+            $("wordLevel").value = word.level;
+            $("wordDay").value = word.day;
+            $("wordExample").value = word.example;
         } else {
-            if ($("wordLevel")) $("wordLevel").value = "beginner";
-            if ($("wordCategory")) $("wordCategory").value = "general";
+            $("wordLevel").value = "beginner";
+            $("wordDay").value = 1;
         }
 
+        panel.hidden = false;
         panel.classList.add("active");
+
         panel.scrollIntoView({
             behavior: "smooth",
             block: "start"
@@ -281,86 +344,119 @@
     }
 
     function closeWordForm() {
-        const panel = $("wordFormPanel");
-        if (panel) panel.classList.remove("active");
+        $("wordFormPanel").hidden = true;
+        $("wordFormPanel").classList.remove("active");
+
+        $("wordForm").reset();
 
         editingWordId = null;
+        $("wordId").value = "";
     }
 
-    function handleWordSubmit(event) {
+    // =====================================
+    // SAVE WORD
+    // =====================================
+
+    async function handleWordSubmit(event) {
         event.preventDefault();
 
-        const english = $("wordEnglish")?.value.trim();
-        const uzbek = $("wordUzbek")?.value.trim();
-        const pronunciation = $("wordPronunciation")?.value.trim();
-        const type = $("wordType")?.value || "";
-        const level = $("wordLevel")?.value || "";
-        const category = $("wordCategory")?.value || "";
-        const day = $("wordDay")?.value.trim() || "";
-        const example = $("wordExample")?.value.trim() || "";
-        const exampleUzbek = $("wordExampleUzbek")?.value.trim() || "";
+        if (saving) return;
 
-        if (!english || !uzbek || !pronunciation || !level || !category) {
+        const english = $("wordEnglish").value.trim();
+        const uzbek = $("wordUzbek").value.trim();
+        const pronunciation = $("wordPronunciation").value.trim();
+        const level = $("wordLevel").value;
+        const day = Number($("wordDay").value);
+        const example = $("wordExample").value.trim();
+
+        if (!english || !uzbek || !level) {
             showToast("Majburiy maydonlarni to'ldiring.", "error");
             return;
         }
 
-        const duplicate = words.some(word =>
-            word.english.toLowerCase() === english.toLowerCase() &&
-            word.id !== editingWordId
-        );
+        if (
+            english.length > 100 ||
+            uzbek.length > 150 ||
+            pronunciation.length > 100 ||
+            example.length > 500
+        ) {
+            showToast("Maydonlardan biri ruxsat etilgan uzunlikdan oshdi.", "error");
+            return;
+        }
 
-        if (duplicate) {
-            showToast("Bu inglizcha so'z ro'yxatda mavjud.", "error");
+        if (
+            !Object.prototype.hasOwnProperty.call(levelNames, level) ||
+            !Number.isInteger(day) ||
+            day < 1 ||
+            day > 365
+        ) {
+            showToast("Level yoki Study Day qiymati noto'g'ri.", "error");
             return;
         }
 
         const wordData = {
-            id: editingWordId || (
-                "word_" + Date.now() + "_" +
-                Math.random().toString(36).slice(2, 8)
-            ),
-            english,
-            uzbek,
+            word: english,
+            translation: uzbek,
             pronunciation,
-            type,
             level,
-            category,
-            day,
-            example,
-            exampleUzbek,
-            updatedAt: new Date().toISOString()
+            dayNumber: day,
+            example
         };
 
-        if (editingWordId) {
-            const index = words.findIndex(
-                word => word.id === editingWordId
-            );
+        saving = true;
 
-            if (index !== -1) {
-                words[index] = {
-                    ...words[index],
-                    ...wordData
-                };
-            }
-        } else {
-            words.unshift(wordData);
-        }
-
-        if (!saveWords()) return;
-
-        updatePage();
-        closeWordForm();
-
-        showToast(
-            editingWordId
-                ? "So'z yangilandi."
-                : "Yangi so'z qo'shildi."
+        const submitButton = $("wordForm").querySelector(
+            'button[type="submit"]'
         );
+
+        submitButton.disabled = true;
+
+        try {
+            if (editingWordId) {
+                const id = Number(editingWordId);
+
+                if (!Number.isSafeInteger(id) || id <= 0) {
+                    throw new Error("Invalid vocabulary ID.");
+                }
+
+                await apiRequest(`/${id}`, {
+                    method: "PUT",
+                    body: JSON.stringify(wordData)
+                });
+
+                showToast("So'z muvaffaqiyatli yangilandi.");
+
+            } else {
+                await apiRequest("", {
+                    method: "POST",
+                    body: JSON.stringify(wordData)
+                });
+
+                showToast("Yangi so'z muvaffaqiyatli qo'shildi.");
+            }
+
+            closeWordForm();
+
+            await loadWords();
+
+        } catch (error) {
+            console.error("Vocabulary saving error:", error);
+            showToast(error.message, "error");
+
+        } finally {
+            saving = false;
+            submitButton.disabled = false;
+        }
     }
 
+    // =====================================
+    // EDIT / DELETE
+    // =====================================
+
     function editWord(id) {
-        const word = words.find(item => item.id === id);
+        const word = words.find(
+            item => item.id === String(id)
+        );
 
         if (!word) {
             showToast("So'z topilmadi.", "error");
@@ -370,74 +466,149 @@
         openWordForm(word);
     }
 
-    function deleteWord(id) {
-        const word = words.find(item => item.id === id);
+    async function deleteWord(id) {
+        const word = words.find(
+            item => item.id === String(id)
+        );
 
         if (!word) return;
 
-        const confirmed = confirm(
+        const confirmed = window.confirm(
             `"${word.english}" so'zini o'chirmoqchimisiz?`
         );
 
         if (!confirmed) return;
 
-        words = words.filter(item => item.id !== id);
+        try {
+            await apiRequest(`/${Number(id)}`, {
+                method: "DELETE"
+            });
 
-        if (!saveWords()) return;
+            await loadWords();
 
-        updatePage();
-        showToast("So'z o'chirildi.");
+            showToast("So'z muvaffaqiyatli o'chirildi.");
+
+        } catch (error) {
+            console.error("Vocabulary deletion error:", error);
+            showToast(error.message, "error");
+        }
     }
 
     function handleTableClick(event) {
-        const button = event.target.closest("button[data-action]");
+        const button = event.target.closest(
+            "button[data-action]"
+        );
+
         if (!button) return;
 
-        const id = button.dataset.id;
-        const action = button.dataset.action;
+        const { action, id } = button.dataset;
 
-        if (action === "edit") editWord(id);
-        if (action === "delete") deleteWord(id);
+        if (action === "edit") {
+            editWord(id);
+        }
+
+        if (action === "delete") {
+            deleteWord(id);
+        }
     }
 
-    function refreshWords() {
-        loadWords();
-        updatePage();
-        showToast("Ro'yxat yangilandi.");
-    }
+    // =====================================
+    // INITIALIZATION
+    // =====================================
 
-    function bindEvents() {
-        $("addWordBtn")?.addEventListener("click", () => {
-            openWordForm();
-        });
+    function initialize() {
+        const requiredElements = [
+            "totalWords",
+            "beginnerWords",
+            "otherWords",
+            "wordCategories",
+            "wordsTableBody",
+            "wordCount",
+            "wordSearch",
+            "wordLevelFilter",
+            "refreshWords",
+            "addWordBtn",
+            "wordForm",
+            "wordFormPanel",
+            "wordFormTitle",
+            "wordId",
+            "wordEnglish",
+            "wordUzbek",
+            "wordPronunciation",
+            "wordLevel",
+            "wordDay",
+            "wordExample",
+            "closeWordForm",
+            "cancelWordForm",
+            "toastMessage"
+        ];
 
-        $("refreshWords")?.addEventListener("click", refreshWords);
+        const missing = requiredElements.filter(
+            id => !$(id)
+        );
 
-        $("wordSearch")?.addEventListener("input", renderWords);
-        $("wordLevelFilter")?.addEventListener("change", renderWords);
-        $("wordCategoryFilter")?.addEventListener("change", renderWords);
+        if (missing.length) {
+            console.error(
+                "Vocabulary HTML elements missing:",
+                missing
+            );
+            return;
+        }
 
-        $("wordForm")?.addEventListener("submit", handleWordSubmit);
+        $("addWordBtn").addEventListener(
+            "click",
+            () => openWordForm()
+        );
 
-        $("closeWordForm")?.addEventListener("click", closeWordForm);
-        $("cancelWordForm")?.addEventListener("click", closeWordForm);
+        $("refreshWords").addEventListener(
+            "click",
+            loadWords
+        );
 
-        $("wordsTableBody")?.addEventListener(
+        $("wordSearch").addEventListener(
+            "input",
+            renderWords
+        );
+
+        $("wordLevelFilter").addEventListener(
+            "change",
+            renderWords
+        );
+
+        $("wordForm").addEventListener(
+            "submit",
+            handleWordSubmit
+        );
+
+        $("closeWordForm").addEventListener(
+            "click",
+            closeWordForm
+        );
+
+        $("cancelWordForm").addEventListener(
+            "click",
+            closeWordForm
+        );
+
+        $("wordsTableBody").addEventListener(
             "click",
             handleTableClick
         );
-    }
 
-    function initialize() {
+        // Category is not a column in the current
+        // PostgreSQL vocabulary schema.
+        $("wordCategoryFilter").value = "all";
+        $("wordCategoryFilter").disabled = true;
+
         loadWords();
-        bindEvents();
-        updatePage();
     }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initialize);
+        document.addEventListener(
+            "DOMContentLoaded",
+            initialize
+        );
     } else {
         initialize();
     }
-
 })();
