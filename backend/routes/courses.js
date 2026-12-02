@@ -1,4 +1,6 @@
 
+"use strict";
+
 const express = require("express");
 const router = express.Router();
 
@@ -7,7 +9,47 @@ const requireAdmin = require("../middleware/admin");
 
 const courseService = require("../services/courseService");
 
-// Barcha faol kurslarni ko'rish
+// =========================================
+// HELPERS
+// =========================================
+
+function getCourseId(value) {
+  const id = Number(value);
+
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return null;
+  }
+
+  return id;
+}
+
+function handleError(error, res, next) {
+  if (
+    error.message === "Course not found"
+  ) {
+    return res.status(404).json({
+      success: false,
+      message: "Course not found"
+    });
+  }
+
+  if (
+    error.message.startsWith("Invalid ") ||
+    error.message === "No course fields provided"
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: error.message
+    });
+  }
+
+  return next(error);
+}
+
+// =========================================
+// GET ACTIVE COURSES
+// =========================================
+
 router.get("/", async (req, res, next) => {
   try {
     const courses = await courseService.getAllCourses({
@@ -23,7 +65,10 @@ router.get("/", async (req, res, next) => {
   }
 });
 
-// Admin barcha kurslarni ko'radi
+// =========================================
+// ADMIN: GET ALL COURSES
+// =========================================
+
 router.get(
   "/admin/all",
   authenticateToken,
@@ -42,14 +87,21 @@ router.get(
   }
 );
 
-// Admin yangi kurs qo'shadi
+// =========================================
+// ADMIN: CREATE COURSE
+// =========================================
+
 router.post(
   "/",
   authenticateToken,
   requireAdmin,
   async (req, res, next) => {
     try {
-      const { title, level, description } = req.body;
+      const {
+        title,
+        level,
+        description = ""
+      } = req.body || {};
 
       if (
         typeof title !== "string" ||
@@ -63,106 +115,68 @@ router.post(
         });
       }
 
-      if (title.trim().length > 200) {
-        return res.status(400).json({
-          success: false,
-          message: "Course title cannot exceed 200 characters"
-        });
-      }
-
-      if (level.trim().length > 50) {
-        return res.status(400).json({
-          success: false,
-          message: "Course level cannot exceed 50 characters"
-        });
-      }
-
       if (
-        description !== undefined &&
-        description !== null &&
-        typeof description !== "string"
+        typeof description !== "string" ||
+        description.length > 10000
       ) {
         return res.status(400).json({
           success: false,
-          message: "Description must be a string"
+          message: "Invalid course description"
         });
       }
 
       const course = await courseService.createCourse({
         title,
         level,
-        description: description || "",
+        description,
         isActive: false
       });
 
-      res.status(201).json({
+      return res.status(201).json({
         success: true,
         course
       });
     } catch (error) {
-      next(error);
+      return handleError(error, res, next);
     }
   }
 );
 
-// Admin kurs ma'lumotlarini yangilaydi
+// =========================================
+// ADMIN: UPDATE COURSE
+// =========================================
+
 router.patch(
   "/:id",
   authenticateToken,
   requireAdmin,
   async (req, res, next) => {
     try {
-      const courseId = Number(req.params.id);
-      const { title, level, description } = req.body;
+      const courseId = getCourseId(req.params.id);
 
-      if (!Number.isSafeInteger(courseId) || courseId <= 0) {
+      if (!courseId) {
         return res.status(400).json({
           success: false,
           message: "Invalid course ID"
         });
       }
 
-      if (
-        title !== undefined &&
-        (typeof title !== "string" ||
-          !title.trim() ||
-          title.trim().length > 200)
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid course title"
-        });
-      }
-
-      if (
-        level !== undefined &&
-        (typeof level !== "string" ||
-          !level.trim() ||
-          level.trim().length > 50)
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid course level"
-        });
-      }
-
-      if (
-        description !== undefined &&
-        description !== null &&
-        typeof description !== "string"
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Description must be a string"
-        });
-      }
+      const {
+        title,
+        level,
+        description
+      } = req.body || {};
 
       const updateData = {};
 
-      if (title !== undefined) updateData.title = title;
-      if (level !== undefined) updateData.level = level;
+      if (title !== undefined) {
+        updateData.title = title;
+      }
 
-      // null yuborilsa, eski description saqlanadi
+      if (level !== undefined) {
+        updateData.level = level;
+      }
+
       if (description !== undefined && description !== null) {
         updateData.description = description;
       }
@@ -179,34 +193,30 @@ router.patch(
         updateData
       );
 
-      res.json({
+      return res.json({
         success: true,
         course
       });
     } catch (error) {
-      if (error.message === "Course not found") {
-        return res.status(404).json({
-          success: false,
-          message: "Course not found"
-        });
-      }
-
-      next(error);
+      return handleError(error, res, next);
     }
   }
 );
 
-// Admin kursni faollashtiradi yoki faolsizlantiradi
+// =========================================
+// ADMIN: CHANGE COURSE STATUS
+// =========================================
+
 router.patch(
   "/:id/status",
   authenticateToken,
   requireAdmin,
   async (req, res, next) => {
     try {
-      const courseId = Number(req.params.id);
-      const { isActive } = req.body;
+      const courseId = getCourseId(req.params.id);
+      const { isActive } = req.body || {};
 
-      if (!Number.isSafeInteger(courseId) || courseId <= 0) {
+      if (!courseId) {
         return res.status(400).json({
           success: false,
           message: "Invalid course ID"
@@ -225,54 +235,44 @@ router.patch(
         { isActive }
       );
 
-      res.json({
+      return res.json({
         success: true,
         course
       });
     } catch (error) {
-      if (error.message === "Course not found") {
-        return res.status(404).json({
-          success: false,
-          message: "Course not found"
-        });
-      }
-
-      next(error);
+      return handleError(error, res, next);
     }
   }
 );
 
-// Admin kursni o'chiradi
+// =========================================
+// ADMIN: DELETE COURSE
+// =========================================
+
 router.delete(
   "/:id",
   authenticateToken,
   requireAdmin,
   async (req, res, next) => {
     try {
-      const courseId = Number(req.params.id);
+      const courseId = getCourseId(req.params.id);
 
-      if (!Number.isSafeInteger(courseId) || courseId <= 0) {
+      if (!courseId) {
         return res.status(400).json({
           success: false,
           message: "Invalid course ID"
         });
       }
 
-      await courseService.deleteCourse(courseId);
+      const result = await courseService.deleteCourse(courseId);
 
-      res.json({
+      return res.json({
         success: true,
-        message: "Course deleted successfully"
+        message: "Course deleted successfully",
+        course: result
       });
     } catch (error) {
-      if (error.message === "Course not found") {
-        return res.status(404).json({
-          success: false,
-          message: "Course not found"
-        });
-      }
-
-      next(error);
+      return handleError(error, res, next);
     }
   }
 );
