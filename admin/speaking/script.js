@@ -1,23 +1,23 @@
-
 "use strict";
 
 /* =========================================
    ENGLISH UP — SPEAKING MANAGEMENT
-   Local storage version
+   PostgreSQL API version
 ========================================= */
 
-const STORAGE_KEY = "englishUpAdminSpeaking";
+const API_BASE = "/api/speaking";
+const TOKEN_KEY = "englishUpToken";
 
 let speakingTasks = [];
 let editingSpeakingId = null;
 let activeSpeakingId = null;
 let editingSpeakingQuestionId = null;
+let activeQuestions = [];
 
 const $ = (id) => document.getElementById(id);
 
-function makeId() {
-  return "speaking_" + Date.now() + "_" +
-    Math.random().toString(36).slice(2, 8);
+function getToken() {
+  return localStorage.getItem(TOKEN_KEY);
 }
 
 function escapeHTML(value) {
@@ -56,36 +56,61 @@ function notify(message) {
   toast.style.display = "block";
 
   clearTimeout(toast._timer);
+
   toast._timer = setTimeout(() => {
     toast.style.display = "none";
   }, 3000);
 }
 
-/* =========================================
-   STORAGE
-========================================= */
+async function apiRequest(path, options = {}) {
+  const token = getToken();
 
-function loadSpeakingTasks() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    speakingTasks = saved ? JSON.parse(saved) : [];
-
-    if (!Array.isArray(speakingTasks)) {
-      speakingTasks = [];
-    }
-  } catch (error) {
-    speakingTasks = [];
-    notify("Speaking ma’lumotlarini o‘qishda xatolik yuz berdi.");
+  if (!token) {
+    throw new Error("Admin sessiyasi topilmadi. Qayta tizimga kiring.");
   }
+
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...options.headers
+  };
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (response.status === 401 || response.status === 403) {
+    throw new Error(
+      data.message || "Admin ruxsati yo‘q. Qayta tizimga kiring."
+    );
+  }
+
+  if (!response.ok || data.success === false) {
+    throw new Error(
+      data.message || "Server bilan ishlashda xatolik yuz berdi."
+    );
+  }
+
+  return data;
 }
 
-function saveSpeakingTasks() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(speakingTasks));
-    return true;
-  } catch (error) {
-    notify("Ma’lumotlarni saqlashda xatolik yuz berdi.");
-    return false;
+function setButtonLoading(button, loading, loadingText = "Saving...") {
+  if (!button) return;
+
+  if (loading) {
+    button.dataset.originalText = button.textContent;
+    button.disabled = true;
+    button.textContent = loadingText;
+  } else {
+    button.disabled = false;
+
+    if (button.dataset.originalText) {
+      button.textContent = button.dataset.originalText;
+      delete button.dataset.originalText;
+    }
   }
 }
 
@@ -132,6 +157,44 @@ function statusName(status) {
 }
 
 /* =========================================
+   NORMALIZATION
+========================================= */
+
+function normalizeTask(task) {
+  return {
+    ...task,
+    id: Number(task.id),
+    title: task.title || "",
+    level: task.level || "beginner",
+    type: task.type || "personal",
+    category: task.category || "",
+    preparation: Number(task.preparation ?? 30),
+    duration: Number(task.duration ?? task.timeLimit ?? 60),
+    attempts: Number(task.attempts ?? 3),
+    description: task.description || "",
+    instructions: task.instructions || "",
+    sample: task.sample || "",
+    access: task.access || "free",
+    status: task.status || (task.isActive ? "active" : "draft"),
+    questions: Array.isArray(task.questions) ? task.questions : []
+  };
+}
+
+function normalizeQuestion(question) {
+  return {
+    ...question,
+    id: Number(question.id),
+    taskId: Number(question.taskId ?? question.speaking_task_id),
+    text: question.text || question.question || "",
+    hint: question.hint || "",
+    sample: question.sample || "",
+    preparation: Number(question.preparation ?? 0),
+    time: Number(question.time ?? question.speaking_seconds ?? 60),
+    order: Number(question.order ?? question.question_order ?? 1)
+  };
+}
+
+/* =========================================
    STATISTICS
 ========================================= */
 
@@ -146,7 +209,7 @@ function updateSpeakingStats() {
 
   $("totalSpeakingQuestions").textContent =
     speakingTasks.reduce(
-      (total, task) => total + (task.questions?.length || 0),
+      (total, task) => total + Number(task.questionCount || 0),
       0
     );
 }
@@ -156,16 +219,19 @@ function updateSpeakingStats() {
 ========================================= */
 
 function getFilteredSpeakingTasks() {
-  const search = ($("speakingSearch")?.value || "").trim().toLowerCase();
+  const search = ($("speakingSearch")?.value || "")
+    .trim()
+    .toLowerCase();
+
   const level = $("speakingLevelFilter")?.value || "";
   const type = $("speakingTypeFilter")?.value || "";
   const status = $("speakingStatusFilter")?.value || "";
 
   return speakingTasks.filter(task => {
     const matchesSearch =
-      (task.title || "").toLowerCase().includes(search) ||
-      (task.category || "").toLowerCase().includes(search) ||
-      (task.description || "").toLowerCase().includes(search);
+      task.title.toLowerCase().includes(search) ||
+      task.category.toLowerCase().includes(search) ||
+      task.description.toLowerCase().includes(search);
 
     return matchesSearch &&
       (!level || task.level === level) &&
@@ -200,7 +266,7 @@ function renderSpeakingTasks() {
 
         <td>${escapeHTML(typeName(task.type))}</td>
 
-        <td>${task.questions?.length || 0}</td>
+        <td>${Number(task.questionCount || 0)}</td>
 
         <td>
           <span class="speaking-access ${escapeHTML(task.access)}">
@@ -218,21 +284,21 @@ function renderSpeakingTasks() {
           <button
             class="speaking-action"
             data-action="edit"
-            data-id="${escapeHTML(task.id)}">
+            data-id="${task.id}">
             Edit
           </button>
 
           <button
             class="speaking-action"
             data-action="questions"
-            data-id="${escapeHTML(task.id)}">
+            data-id="${task.id}">
             Questions
           </button>
 
           <button
             class="speaking-action delete-speaking"
             data-action="delete"
-            data-id="${escapeHTML(task.id)}">
+            data-id="${task.id}">
             Delete
           </button>
         </td>
@@ -247,31 +313,55 @@ function renderSpeakingTasks() {
 }
 
 /* =========================================
+   LOAD TASKS
+========================================= */
+
+async function loadSpeakingTasks() {
+  const refreshButton = $("refreshSpeaking");
+
+  setButtonLoading(refreshButton, true, "Loading...");
+
+  try {
+    const data = await apiRequest("/admin/all");
+
+    speakingTasks = Array.isArray(data.tasks)
+      ? data.tasks.map(normalizeTask)
+      : [];
+
+    renderSpeakingTasks();
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    setButtonLoading(refreshButton, false);
+  }
+}
+
+/* =========================================
    SPEAKING TASK FORM
 ========================================= */
 
 function openSpeakingForm(task = null) {
   $("speakingForm").reset();
 
-  editingSpeakingId = task ? task.id : null;
+  editingSpeakingId = task ? Number(task.id) : null;
 
   $("speakingFormTitle").textContent =
     task ? "Edit Speaking Task" : "Add Speaking Task";
 
   if (task) {
     $("speakingId").value = task.id;
-    $("speakingTitle").value = task.title || "";
-    $("speakingLevel").value = task.level || "beginner";
-    $("speakingType").value = task.type || "personal";
-    $("speakingCategory").value = task.category || "";
-    $("speakingPreparation").value = task.preparation ?? 30;
-    $("speakingDuration").value = task.duration ?? 60;
-    $("speakingAttempts").value = String(task.attempts ?? 3);
-    $("speakingDescription").value = task.description || "";
-    $("speakingInstructions").value = task.instructions || "";
-    $("speakingSample").value = task.sample || "";
-    $("speakingAccess").value = task.access || "free";
-    $("speakingStatus").value = task.status || "draft";
+    $("speakingTitle").value = task.title;
+    $("speakingLevel").value = task.level;
+    $("speakingType").value = task.type;
+    $("speakingCategory").value = task.category;
+    $("speakingPreparation").value = task.preparation;
+    $("speakingDuration").value = task.duration;
+    $("speakingAttempts").value = String(task.attempts);
+    $("speakingDescription").value = task.description;
+    $("speakingInstructions").value = task.instructions;
+    $("speakingSample").value = task.sample;
+    $("speakingAccess").value = task.access;
+    $("speakingStatus").value = task.status;
   } else {
     $("speakingId").value = "";
     $("speakingLevel").value = "beginner";
@@ -297,78 +387,96 @@ function closeSpeakingForm() {
   editingSpeakingId = null;
 }
 
-function handleSpeakingSubmit(event) {
-  event.preventDefault();
-
-  const title = $("speakingTitle").value.trim();
-
-  if (!title) {
-    notify("Speaking topshirig‘i nomini kiriting.");
-    return;
-  }
-
-  const preparation = Number($("speakingPreparation").value);
-  const duration = Number($("speakingDuration").value);
-
-  if (!Number.isFinite(preparation) || preparation < 0 || preparation > 3600) {
-    notify("Tayyorlanish vaqtini tekshiring.");
-    return;
-  }
-
-  if (!Number.isFinite(duration) || duration < 10 || duration > 3600) {
-    notify("Speaking vaqtini 10–3600 soniya oralig‘ida kiriting.");
-    return;
-  }
-
-  const oldTask = editingSpeakingId
-    ? speakingTasks.find(task => task.id === editingSpeakingId)
-    : null;
-
-  const task = {
-    id: editingSpeakingId || makeId(),
-
-    title,
+function collectSpeakingForm() {
+  return {
+    title: $("speakingTitle").value.trim(),
     level: $("speakingLevel").value,
     type: $("speakingType").value,
     category: $("speakingCategory").value.trim(),
-
-    preparation,
-    duration,
+    preparation: Number($("speakingPreparation").value),
+    duration: Number($("speakingDuration").value),
     attempts: Number($("speakingAttempts").value),
-
     description: $("speakingDescription").value.trim(),
     instructions: $("speakingInstructions").value.trim(),
     sample: $("speakingSample").value.trim(),
-
     access: $("speakingAccess").value,
-    status: $("speakingStatus").value,
-
-    questions: oldTask?.questions || [],
-
-    createdAt: oldTask
-      ? oldTask.createdAt
-      : new Date().toISOString(),
-
-    updatedAt: new Date().toISOString()
+    status: $("speakingStatus").value
   };
+}
 
-  if (oldTask) {
-    speakingTasks = speakingTasks.map(item =>
-      item.id === editingSpeakingId ? task : item
-    );
-  } else {
-    speakingTasks.unshift(task);
+function validateSpeakingForm(task) {
+  if (!task.title) {
+    return "Speaking topshirig‘i nomini kiriting.";
   }
 
-  if (!saveSpeakingTasks()) return;
+  if (task.title.length > 180) {
+    return "Sarlavha 180 belgidan oshmasligi kerak.";
+  }
 
-  renderSpeakingTasks();
-  closeSpeakingForm();
+  if (
+    !Number.isInteger(task.preparation) ||
+    task.preparation < 0 ||
+    task.preparation > 3600
+  ) {
+    return "Tayyorlanish vaqtini tekshiring.";
+  }
 
-  notify(oldTask
-    ? "Speaking topshirig‘i yangilandi."
-    : "Yangi speaking topshirig‘i qo‘shildi."
+  if (
+    !Number.isInteger(task.duration) ||
+    task.duration < 10 ||
+    task.duration > 3600
+  ) {
+    return "Speaking vaqtini 10–3600 soniya oralig‘ida kiriting.";
+  }
+
+  if (![0, 1, 2, 3, 5].includes(task.attempts)) {
+    return "Urinishlar sonini tekshiring.";
+  }
+
+  return null;
+}
+
+async function handleSpeakingSubmit(event) {
+  event.preventDefault();
+
+  const task = collectSpeakingForm();
+  const validationError = validateSpeakingForm(task);
+
+  if (validationError) {
+    notify(validationError);
+    return;
+  }
+
+  const submitButton = $("speakingForm").querySelector(
+    'button[type="submit"]'
   );
+
+  setButtonLoading(submitButton, true);
+
+  try {
+    if (editingSpeakingId) {
+      await apiRequest(`/${editingSpeakingId}`, {
+        method: "PATCH",
+        body: JSON.stringify(task)
+      });
+
+      notify("Speaking topshirig‘i yangilandi.");
+    } else {
+      await apiRequest("", {
+        method: "POST",
+        body: JSON.stringify(task)
+      });
+
+      notify("Yangi speaking topshirig‘i qo‘shildi.");
+    }
+
+    closeSpeakingForm();
+    await loadSpeakingTasks();
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    setButtonLoading(submitButton, false);
+  }
 }
 
 /* =========================================
@@ -376,11 +484,13 @@ function handleSpeakingSubmit(event) {
 ========================================= */
 
 function getActiveSpeakingTask() {
-  return speakingTasks.find(task => task.id === activeSpeakingId);
+  return speakingTasks.find(
+    task => Number(task.id) === Number(activeSpeakingId)
+  );
 }
 
-function openSpeakingQuestions(task) {
-  activeSpeakingId = task.id;
+async function openSpeakingQuestions(task) {
+  activeSpeakingId = Number(task.id);
   editingSpeakingQuestionId = null;
 
   $("speakingQuestionsTitle").textContent =
@@ -391,31 +501,47 @@ function openSpeakingQuestions(task) {
 
   $("speakingQuestionsPanel").style.display = "block";
 
-  renderSpeakingQuestions();
-
   $("speakingQuestionsPanel").scrollIntoView({
     behavior: "smooth",
     block: "start"
   });
+
+  await loadSpeakingQuestions();
 }
 
 function closeSpeakingQuestions() {
   $("speakingQuestionsPanel").style.display = "none";
+  $("speakingQuestionForm").reset();
+  $("speakingQuestionId").value = "";
+
   activeSpeakingId = null;
   editingSpeakingQuestionId = null;
+  activeQuestions = [];
+}
+
+async function loadSpeakingQuestions() {
+  if (!activeSpeakingId) return;
+
+  try {
+    const data = await apiRequest(`/admin/${activeSpeakingId}`);
+
+    activeQuestions = Array.isArray(data.questions)
+      ? data.questions.map(normalizeQuestion)
+      : [];
+
+    renderSpeakingQuestions();
+  } catch (error) {
+    notify(error.message);
+  }
 }
 
 function renderSpeakingQuestions() {
-  const task = getActiveSpeakingTask();
   const list = $("speakingQuestionsList");
+  if (!list) return;
 
-  if (!task || !list) return;
+  $("speakingQuestionCount").textContent = activeQuestions.length;
 
-  const questions = task.questions || [];
-
-  $("speakingQuestionCount").textContent = questions.length;
-
-  if (!questions.length) {
+  if (!activeQuestions.length) {
     list.innerHTML = `
       <p class="speaking-empty">
         Hozircha savollar qo‘shilmagan.
@@ -424,116 +550,136 @@ function renderSpeakingQuestions() {
     return;
   }
 
-  list.innerHTML = questions.map((question, index) => `
+  list.innerHTML = activeQuestions.map((question, index) => `
     <div class="speaking-question-item">
+      <div class="speaking-question-content">
+        <strong>${index + 1}. ${escapeHTML(question.text)}</strong>
 
-      <strong>
-        ${index + 1}. ${escapeHTML(question.text)}
-      </strong>
+        ${
+          question.hint
+            ? `<p>${escapeHTML(question.hint)}</p>`
+            : ""
+        }
 
-      ${question.hint ? `
-        <p class="question-hint">
-          <b>Hint:</b> ${escapeHTML(question.hint)}
-        </p>
-      ` : ""}
+        ${
+          question.sample
+            ? `<small>Sample: ${escapeHTML(question.sample)}</small>`
+            : ""
+        }
 
-      ${question.sample ? `
-        <p class="question-sample">
-          <b>Sample Answer:</b>
-          ${escapeHTML(question.sample)}
-        </p>
-      ` : ""}
+        <small>
+          Answer time: ${Number(question.time)} seconds
+        </small>
+      </div>
 
-      <p>Answer time: ${Number(question.time) || 60} seconds</p>
-
-      <div class="question-actions">
+      <div class="speaking-question-actions">
         <button
+          type="button"
           class="speaking-action"
           data-question-action="edit"
-          data-id="${escapeHTML(question.id)}">
+          data-id="${question.id}">
           Edit
         </button>
 
         <button
+          type="button"
           class="speaking-action delete-speaking"
           data-question-action="delete"
-          data-id="${escapeHTML(question.id)}">
+          data-id="${question.id}">
           Delete
         </button>
       </div>
-
     </div>
   `).join("");
 }
 
-function handleSpeakingQuestionSubmit(event) {
+function collectQuestionForm() {
+  return {
+    text: $("speakingQuestionText").value.trim(),
+    hint: $("speakingQuestionHint").value.trim(),
+    sample: $("speakingQuestionSample").value.trim(),
+    time: Number($("speakingQuestionTime").value)
+  };
+}
+
+async function handleSpeakingQuestionSubmit(event) {
   event.preventDefault();
 
-  const task = getActiveSpeakingTask();
-
-  if (!task) {
+  if (!activeSpeakingId) {
     notify("Avval speaking topshirig‘ini tanlang.");
     return;
   }
 
-  const text = $("speakingQuestionText").value.trim();
-  const time = Number($("speakingQuestionTime").value);
+  const question = collectQuestionForm();
 
-  if (!text) {
+  if (!question.text) {
     notify("Speaking savolini kiriting.");
     return;
   }
 
-  if (!Number.isFinite(time) || time < 10 || time > 3600) {
+  if (
+    !Number.isInteger(question.time) ||
+    question.time < 10 ||
+    question.time > 3600
+  ) {
     notify("Javob vaqtini 10–3600 soniya oralig‘ida kiriting.");
     return;
   }
 
-  const question = {
-    id: editingSpeakingQuestionId || makeId(),
-    text,
-    hint: $("speakingQuestionHint").value.trim(),
-    sample: $("speakingQuestionSample").value.trim(),
-    time
-  };
+  const submitButton = $("speakingQuestionForm").querySelector(
+    'button[type="submit"]'
+  );
 
-  task.questions = task.questions || [];
+  setButtonLoading(submitButton, true);
 
-  if (editingSpeakingQuestionId) {
-    task.questions = task.questions.map(item =>
-      item.id === editingSpeakingQuestionId ? question : item
-    );
-  } else {
-    task.questions.push(question);
+  try {
+    if (editingSpeakingQuestionId) {
+      await apiRequest(
+        `/${activeSpeakingId}/questions/${editingSpeakingQuestionId}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(question)
+        }
+      );
+
+      notify("Speaking savoli yangilandi.");
+    } else {
+      await apiRequest(`/${activeSpeakingId}/questions`, {
+        method: "POST",
+        body: JSON.stringify(question)
+      });
+
+      notify("Speaking savoli qo‘shildi.");
+    }
+
+    $("speakingQuestionForm").reset();
+    $("speakingQuestionId").value = "";
+    $("speakingQuestionTime").value = 60;
+    editingSpeakingQuestionId = null;
+
+    await loadSpeakingQuestions();
+    await loadSpeakingTasks();
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    setButtonLoading(submitButton, false);
   }
-
-  task.updatedAt = new Date().toISOString();
-
-  if (!saveSpeakingTasks()) return;
-
-  $("speakingQuestionForm").reset();
-  $("speakingQuestionId").value = "";
-  editingSpeakingQuestionId = null;
-
-  renderSpeakingQuestions();
-  renderSpeakingTasks();
-
-  notify("Speaking savoli saqlandi.");
 }
 
 function editSpeakingQuestion(id) {
-  const task = getActiveSpeakingTask();
-  const question = task?.questions?.find(item => item.id === id);
+  const question = activeQuestions.find(
+    item => Number(item.id) === Number(id)
+  );
 
   if (!question) return;
 
-  editingSpeakingQuestionId = id;
+  editingSpeakingQuestionId = Number(question.id);
 
-  $("speakingQuestionId").value = id;
-  $("speakingQuestionText").value = question.text || "";
-  $("speakingQuestionHint").value = question.hint || "";
-  $("speakingQuestionSample").value = question.sample || "";
-  $("speakingQuestionTime").value = question.time || 60;
+  $("speakingQuestionId").value = question.id;
+  $("speakingQuestionText").value = question.text;
+  $("speakingQuestionHint").value = question.hint;
+  $("speakingQuestionSample").value = question.sample;
+  $("speakingQuestionTime").value = question.time;
 
   $("speakingQuestionForm").scrollIntoView({
     behavior: "smooth",
@@ -541,22 +687,35 @@ function editSpeakingQuestion(id) {
   });
 }
 
-function deleteSpeakingQuestion(id) {
-  const task = getActiveSpeakingTask();
-  if (!task) return;
+async function deleteSpeakingQuestion(id) {
+  const question = activeQuestions.find(
+    item => Number(item.id) === Number(id)
+  );
+
+  if (!question || !activeSpeakingId) return;
 
   if (!confirm("Ushbu speaking savolini o‘chirmoqchimisiz?")) {
     return;
   }
 
-  task.questions = (task.questions || []).filter(
-    question => question.id !== id
-  );
+  try {
+    await apiRequest(
+      `/${activeSpeakingId}/questions/${Number(id)}`,
+      { method: "DELETE" }
+    );
 
-  if (saveSpeakingTasks()) {
-    renderSpeakingQuestions();
-    renderSpeakingTasks();
+    if (Number(editingSpeakingQuestionId) === Number(id)) {
+      $("speakingQuestionForm").reset();
+      $("speakingQuestionId").value = "";
+      editingSpeakingQuestionId = null;
+    }
+
     notify("Speaking savoli o‘chirildi.");
+
+    await loadSpeakingQuestions();
+    await loadSpeakingTasks();
+  } catch (error) {
+    notify(error.message);
   }
 }
 
@@ -564,23 +723,31 @@ function deleteSpeakingQuestion(id) {
    DELETE TASK
 ========================================= */
 
-function deleteSpeakingTask(id) {
-  const task = speakingTasks.find(item => item.id === id);
+async function deleteSpeakingTask(id) {
+  const task = speakingTasks.find(
+    item => Number(item.id) === Number(id)
+  );
+
   if (!task) return;
 
   if (!confirm(`"${task.title}" topshirig‘ini o‘chirmoqchimisiz?`)) {
     return;
   }
 
-  speakingTasks = speakingTasks.filter(item => item.id !== id);
+  try {
+    await apiRequest(`/${Number(id)}`, {
+      method: "DELETE"
+    });
 
-  if (saveSpeakingTasks()) {
-    if (activeSpeakingId === id) {
+    if (Number(activeSpeakingId) === Number(id)) {
       closeSpeakingQuestions();
     }
 
-    renderSpeakingTasks();
     notify("Speaking topshirig‘i o‘chirildi.");
+
+    await loadSpeakingTasks();
+  } catch (error) {
+    notify(error.message);
   }
 }
 
@@ -621,6 +788,7 @@ function bindSpeakingEvents() {
   $("cancelSpeakingQuestion")?.addEventListener("click", () => {
     $("speakingQuestionForm").reset();
     $("speakingQuestionId").value = "";
+    $("speakingQuestionTime").value = 60;
     editingSpeakingQuestionId = null;
   });
 
@@ -644,25 +812,29 @@ function bindSpeakingEvents() {
     renderSpeakingTasks
   );
 
-  $("refreshSpeaking")?.addEventListener("click", () => {
-    loadSpeakingTasks();
-    renderSpeakingTasks();
-    notify("Speaking ro‘yxati yangilandi.");
-  });
+  $("refreshSpeaking")?.addEventListener(
+    "click",
+    loadSpeakingTasks
+  );
 
   $("speakingTableBody")?.addEventListener("click", event => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
 
-    const id = button.dataset.id;
+    const id = Number(button.dataset.id);
     const action = button.dataset.action;
-    const task = speakingTasks.find(item => item.id === id);
 
-    if (action === "edit" && task) {
+    const task = speakingTasks.find(
+      item => Number(item.id) === id
+    );
+
+    if (!task) return;
+
+    if (action === "edit") {
       openSpeakingForm(task);
     }
 
-    if (action === "questions" && task) {
+    if (action === "questions") {
       openSpeakingQuestions(task);
     }
 
@@ -678,13 +850,14 @@ function bindSpeakingEvents() {
 
     if (!button) return;
 
-    const id = button.dataset.id;
+    const id = Number(button.dataset.id);
+    const action = button.dataset.questionAction;
 
-    if (button.dataset.questionAction === "edit") {
+    if (action === "edit") {
       editSpeakingQuestion(id);
     }
 
-    if (button.dataset.questionAction === "delete") {
+    if (action === "delete") {
       deleteSpeakingQuestion(id);
     }
   });
@@ -695,7 +868,6 @@ function bindSpeakingEvents() {
 ========================================= */
 
 document.addEventListener("DOMContentLoaded", () => {
-  loadSpeakingTasks();
   bindSpeakingEvents();
-  renderSpeakingTasks();
+  loadSpeakingTasks();
 });
