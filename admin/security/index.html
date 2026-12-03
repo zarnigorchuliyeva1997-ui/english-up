@@ -57,93 +57,119 @@
 
     <main class="main-content">
       <header class="topbar">
-        <button class="menu-toggle" id="menuToggle" type="button" aria-label="Menu">☰</button>
+        <button
+          class="menu-toggle"
+          id="menuToggle"
+          type="button"
+          aria-label="Menu"
+        >☰</button>
+
         <div>
           <h1>Security</h1>
-          <p>Platform security and access control</p>
+          <p>Timeweb server va PostgreSQL xavfsizligi</p>
         </div>
+
         <a class="back-link" href="../index.html">Dashboard</a>
       </header>
 
       <section class="security-warning">
-        <strong>Diqqat: xavfsizlik holati</strong>
+        <strong>Xavfsizlik holati</strong>
         <p>
-          Ushbu sahifa hozircha boshqaruv interfeysi. Haqiqiy himoya
-          Firebase Authentication, server tekshiruvi va Firestore
-          Security Rules orqali o‘rnatiladi.
+          English Up foydalanuvchilarini tekshirish server tomonida
+          JWT autentifikatsiyasi, admin huquqini tekshirish va
+          PostgreSQL ma’lumotlar bazasi orqali amalga oshiriladi.
         </p>
-        <span id="securityStatus">Firebase xavfsizlik integratsiyasi kutilmoqda</span>
+        <span id="securityStatus">Server xavfsizligi tekshirilmoqda...</span>
       </section>
 
       <section class="security-grid">
         <article class="security-card">
           <div class="security-icon">🔐</div>
           <h2>Admin access</h2>
-          <p>Admin huquqi faqat tasdiqlangan bitta administrator hisobiga beriladi.</p>
-          <span class="security-state pending">Integratsiya kutilmoqda</span>
+          <p>
+            Admin API so‘rovlari autentifikatsiya va admin roli
+            orqali serverda tekshiriladi.
+          </p>
+          <span class="security-state pending">Tekshirilmoqda</span>
         </article>
 
         <article class="security-card">
           <div class="security-icon">👤</div>
           <h2>Student accounts</h2>
-          <p>Har bir o‘quvchining shaxsiy ma’lumotlari alohida himoyalanadi.</p>
-          <span class="security-state pending">Integratsiya kutilmoqda</span>
+          <p>
+            O‘quvchi akkauntining faolligi server va
+            PostgreSQL orqali tekshiriladi.
+          </p>
+          <span class="security-state pending">Tekshirilmoqda</span>
         </article>
 
         <article class="security-card">
           <div class="security-icon">🛡️</div>
-          <h2>Database rules</h2>
-          <p>Ma’lumotlarni faqat ruxsat berilgan foydalanuvchilar o‘qishi yoki o‘zgartirishi mumkin.</p>
-          <span class="security-state pending">Integratsiya kutilmoqda</span>
+          <h2>Database protection</h2>
+          <p>
+            Himoyalangan API yo‘llarida foydalanuvchi huquqi
+            va obuna holati tekshiriladi.
+          </p>
+          <span class="security-state pending">Tekshirilmoqda</span>
         </article>
 
         <article class="security-card">
           <div class="security-icon">📋</div>
           <h2>Security logs</h2>
-          <p>Admin harakatlari va muhim xavfsizlik hodisalari qayd etiladi.</p>
-          <span class="security-state pending">Integratsiya kutilmoqda</span>
+          <p>
+            Akkaunt holatini o‘zgartirish kabi xavfsizlik
+            hodisalari PostgreSQL jurnaliga yoziladi.
+          </p>
+          <span class="security-state pending">Tekshirilmoqda</span>
         </article>
       </section>
 
       <section class="panel security-settings">
         <div class="panel-heading">
           <div>
-            <h2>Xavfsizlik talablari</h2>
-            <p>Platforma ishga tushishidan oldin bajariladigan vazifalar</p>
+            <h2>Xavfsizlik tekshiruvlari</h2>
+            <p>Timeweb backendida mavjud himoya mexanizmlari</p>
           </div>
         </div>
 
         <div class="security-checklist">
           <div class="check-row">
-            <span>Admin hisobini Firebase orqali tasdiqlash</span>
-            <span class="task-status">Kutilmoqda</span>
+            <span>Admin API uchun JWT autentifikatsiyasi</span>
+            <span class="task-status">Tekshirilmoqda</span>
           </div>
+
           <div class="check-row">
-            <span>Admin custom claims o‘rnatish</span>
-            <span class="task-status">Kutilmoqda</span>
+            <span>Admin rolini server tomonida tekshirish</span>
+            <span class="task-status">Tekshirilmoqda</span>
           </div>
+
           <div class="check-row">
-            <span>Firestore Security Rules yozish</span>
-            <span class="task-status">Kutilmoqda</span>
+            <span>O‘quvchi obunasini serverda tekshirish</span>
+            <span class="task-status">Tekshirilmoqda</span>
           </div>
+
           <div class="check-row">
-            <span>O‘quvchi ma’lumotlarini UID bilan ajratish</span>
-            <span class="task-status">Kutilmoqda</span>
+            <span>Akkaunt faolligini PostgreSQL orqali tekshirish</span>
+            <span class="task-status">Tekshirilmoqda</span>
           </div>
+
           <div class="check-row">
-            <span>Server tomonida muhim amallarni tekshirish</span>
-            <span class="task-status">Kutilmoqda</span>
+            <span>Admin va o‘quvchi huquqlarini ajratish</span>
+            <span class="task-status">Tekshirilmoqda</span>
           </div>
+
           <div class="check-row">
-            <span>Xavfsizlik hodisalarini qayd etish</span>
-            <span class="task-status">Kutilmoqda</span>
+            <span>Xavfsizlik hodisalarini jurnalga yozish</span>
+            <span class="task-status">Tekshirilmoqda</span>
           </div>
         </div>
       </section>
 
       <p class="security-note">
-        Muhim: admin paroli, Firebase service account kaliti yoki maxfiy
-        server ma’lumotlarini HTML yoki JavaScript ichiga joylashtirmang.
+        Muhim: JWT_SECRET, ma’lumotlar bazasi paroli va
+        S3 maxfiy kalitlari faqat Timeweb serverining
+        Environment Variables bo‘limida saqlanishi kerak.
+        Ularni HTML yoki frontend JavaScript fayllariga yozmang.
       </p>
     </main>
   </div>
