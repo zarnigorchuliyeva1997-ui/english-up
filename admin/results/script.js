@@ -1,10 +1,13 @@
 
-/* ENGLISH UP — RESULTS MANAGEMENT */
+/* ENGLISH UP — RESULTS MANAGEMENT
+   Timeweb + PostgreSQL API
+*/
 
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "englishUpAdminResults";
+  const API_BASE = "/api/results";
+  const TOKEN_KEY = "englishUpToken";
 
   const $ = (id) => document.getElementById(id);
 
@@ -24,54 +27,18 @@
     detailAverage: $("detailAverage"),
     detailBest: $("detailBest"),
     detailTable: $("studentDetailResults"),
-    detailCount: $("detailResultsCount")
+    detailCount: $("detailResultsCount"),
+    refresh: $("refreshResults"),
+    close: $("closeStudentDetails")
   };
 
-  const levelLabels = {
-    beginner: "Beginner",
-    elementary: "Elementary",
-    "pre-intermediate": "Pre-Intermediate",
-    intermediate: "Intermediate",
-    "upper-intermediate": "Upper-Intermediate",
-    ielts: "IELTS"
-  };
-
-  const typeLabels = {
-    lesson: "Dars testi",
-    grammar: "Grammar",
-    vocabulary: "Vocabulary",
-    listening: "Listening",
-    reading: "Reading",
-    writing: "Writing",
-    speaking: "Speaking",
-    final: "Yakuniy imtihon"
-  };
-
-  let results = loadResults();
+  let results = [];
+  let students = [];
   let selectedStudentId = null;
+  let loading = false;
 
-  function loadResults() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) return [];
-
-      const data = JSON.parse(saved);
-      if (!Array.isArray(data)) return [];
-
-      return data.filter((item) =>
-        item &&
-        typeof item === "object" &&
-        typeof item.studentId === "string" &&
-        typeof item.score === "number" &&
-        typeof item.maxScore === "number" &&
-        item.maxScore > 0 &&
-        item.score >= 0 &&
-        item.score <= item.maxScore
-      );
-    } catch (error) {
-      console.error("Natijalarni yuklashda xatolik:", error);
-      return [];
-    }
+  function getToken() {
+    return localStorage.getItem(TOKEN_KEY);
   }
 
   function escapeHTML(value) {
@@ -84,20 +51,57 @@
     })[char]);
   }
 
-  function getPercentage(result) {
-    return Math.round((result.score / result.maxScore) * 100);
+  function showMessage(message, type = "error") {
+    if (typeof window.showToast === "function") {
+      window.showToast(message, type);
+      return;
+    }
+
+    alert(message);
   }
 
-  function getScoreClass(percent) {
-    if (percent >= 80) return "good";
-    if (percent >= 60) return "medium";
-    return "low";
+  async function apiRequest(path) {
+    const token = getToken();
+
+    if (!token) {
+      window.location.href = "../login/index.html";
+      throw new Error("Admin tizimiga qayta kiring.");
+    }
+
+    const response = await fetch(`${API_BASE}${path}`, {
+      method: "GET",
+      headers: {
+        "Accept": "application/json",
+        "Authorization": `Bearer ${token}`
+      }
+    });
+
+    let data = {};
+
+    try {
+      data = await response.json();
+    } catch {
+      data = {};
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      localStorage.removeItem(TOKEN_KEY);
+      window.location.href = "../login/index.html";
+      throw new Error("Ruxsat berilmadi. Qayta tizimga kiring.");
+    }
+
+    if (!response.ok || data.success === false) {
+      throw new Error(data.message || "Server bilan bog‘lanishda xatolik.");
+    }
+
+    return data;
   }
 
   function formatDate(value) {
     if (!value) return "—";
 
     const date = new Date(value);
+
     if (Number.isNaN(date.getTime())) return "—";
 
     return date.toLocaleString("uz-UZ", {
@@ -109,112 +113,123 @@
     });
   }
 
-  /*
-   * Hozircha natijalar localStorage'dan o'qiladi.
-   * Firebase ulanganda bu qism serverdan olinadigan
-   * haqiqiy o'quvchi natijalari bilan almashtiriladi.
-   */
+  function getPercentage(item) {
+    const score = Number(item.score || 0);
+    return Math.max(0, Math.min(100, Math.round(score)));
+  }
 
-  function getStudents() {
+  function getScoreClass(score) {
+    if (score >= 80) return "good";
+    if (score >= 60) return "medium";
+    return "low";
+  }
+
+  function getTypeLabel(type) {
+    const labels = {
+      test: "Test",
+      reading: "Reading"
+    };
+
+    return labels[type] || type || "—";
+  }
+
+  function normalizeResult(item) {
+    return {
+      id: item.id,
+      userId: item.user_id,
+      studentName: item.student_name || "",
+      studentEmail: item.student_email || "",
+      title: item.title || "Nomsiz topshiriq",
+      type: item.result_type || "test",
+      totalQuestions: Number(item.total_questions || 0),
+      correctAnswers: Number(item.correct_answers || 0),
+      score: Number(item.score || 0),
+      date: item.created_at || null
+    };
+  }
+
+  function buildStudents() {
     const map = new Map();
 
-    results.forEach((result) => {
-      if (!map.has(result.studentId)) {
-        map.set(result.studentId, {
-          id: result.studentId,
-          name: result.studentName || "Noma’lum o‘quvchi",
-          email: result.studentEmail || "",
-          uid: result.studentId,
-          level: result.level || "beginner",
+    results.forEach((item) => {
+      const id = String(item.userId);
+
+      if (!map.has(id)) {
+        map.set(id, {
+          id: item.userId,
+          name: item.studentName || "Noma’lum o‘quvchi",
+          email: item.studentEmail || "",
           results: []
         });
       }
 
-      const student = map.get(result.studentId);
+      const student = map.get(id);
+      student.results.push(item);
 
-      student.results.push(result);
-
-      if (result.studentName) student.name = result.studentName;
-      if (result.studentEmail) student.email = result.studentEmail;
-      if (result.level) student.level = result.level;
+      if (item.studentName) student.name = item.studentName;
+      if (item.studentEmail) student.email = item.studentEmail;
     });
 
-    return Array.from(map.values()).map((student) => {
-      const percentages = student.results.map(getPercentage);
-
-      const average = percentages.length
-        ? Math.round(
-            percentages.reduce((sum, value) => sum + value, 0) /
-            percentages.length
-          )
+    students = Array.from(map.values()).map((student) => {
+      const scores = student.results.map(getPercentage);
+      const average = scores.length
+        ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length)
         : 0;
 
       const dates = student.results
         .map((item) => new Date(item.date || 0).getTime())
-        .filter((value) => Number.isFinite(value));
+        .filter(Number.isFinite);
 
       return {
         ...student,
         average,
-        best: percentages.length ? Math.max(...percentages) : 0,
+        best: scores.length ? Math.max(...scores) : 0,
         lastActivity: dates.length
           ? new Date(Math.max(...dates)).toISOString()
-          : ""
+          : null
       };
     });
   }
 
   function updateStats() {
-    const students = getStudents();
+    const scores = results.map(getPercentage);
 
-    const percentages = results.map(getPercentage);
-
-    const average = percentages.length
-      ? Math.round(
-          percentages.reduce((sum, value) => sum + value, 0) /
-          percentages.length
-        )
+    const average = scores.length
+      ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length)
       : 0;
 
     el.total.textContent = results.length;
     el.students.textContent = students.length;
-    el.average.textContent = average + "%";
-    el.high.textContent = percentages.filter(
-      (value) => value >= 80
-    ).length;
+    el.average.textContent = `${average}%`;
+    el.high.textContent = scores.filter((score) => score >= 80).length;
   }
 
   function getFilteredStudents() {
     const query = el.search.value.trim().toLowerCase();
-    const level = el.level.value;
     const type = el.type.value;
 
-    return getStudents()
+    return students
       .filter((student) => {
         const matchesSearch =
           student.name.toLowerCase().includes(query) ||
           student.email.toLowerCase().includes(query) ||
-          student.uid.toLowerCase().includes(query);
-
-        const matchesLevel =
-          level === "all" || student.level === level;
+          String(student.id).includes(query);
 
         const matchesType =
           type === "all" ||
           student.results.some((item) => item.type === type);
 
-        return matchesSearch && matchesLevel && matchesType;
+        return matchesSearch && matchesType;
       })
       .sort((a, b) =>
-        new Date(b.lastActivity || 0) -
-        new Date(a.lastActivity || 0)
+        new Date(b.lastActivity || 0) - new Date(a.lastActivity || 0)
       );
   }
 
   function renderStudents() {
-    const students = getFilteredStudents();
+    const filtered = getFilteredStudents();
 
-    if (!students.length) {
+    if (!filtered.length) {
       el.table.innerHTML = `
         <tr>
           <td colspan="7" class="results-empty">
@@ -223,26 +238,16 @@
         </tr>
       `;
     } else {
-      el.table.innerHTML = students.map((student) => `
+      el.table.innerHTML = filtered.map((student) => `
         <tr>
           <td>
-            <div class="student-name">
-              ${escapeHTML(student.name)}
-            </div>
-            <div class="student-email">
-              ${escapeHTML(student.email)}
-            </div>
+            <div class="student-name">${escapeHTML(student.name)}</div>
+            <div class="student-email">${escapeHTML(student.email)}</div>
           </td>
           <td>
-            <span class="student-uid">
-              ${escapeHTML(student.uid)}
-            </span>
+            <span class="student-uid">${escapeHTML(student.id)}</span>
           </td>
-          <td>
-            <span class="result-level">
-              ${escapeHTML(levelLabels[student.level] || student.level)}
-            </span>
-          </td>
+          <td>—</td>
           <td>${student.results.length}</td>
           <td>
             <span class="result-score ${getScoreClass(student.average)}">
@@ -262,125 +267,153 @@
       `).join("");
     }
 
-    el.count.textContent =
-      `Jami: ${students.length} ta o‘quvchi`;
-
+    el.count.textContent = `Jami: ${filtered.length} ta o‘quvchi`;
     updateStats();
   }
 
-  function renderStudentDetails(studentId) {
-    const student = getStudents().find(
-      (item) => item.id === studentId
-    );
+  function renderStudentDetails(student, detailResults) {
+    const scores = detailResults.map(getPercentage);
 
-    if (!student) {
-      closeDetails();
-      return;
-    }
+    const average = scores.length
+      ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length)
+      : 0;
 
-    const filteredResults = student.results
-      .filter((item) =>
-        el.type.value === "all" || item.type === el.type.value
-      )
-      .sort((a, b) =>
-        new Date(b.date || 0) - new Date(a.date || 0)
-      );
-
-    const percentages = student.results.map(getPercentage);
+    const best = scores.length ? Math.max(...scores) : 0;
 
     el.info.textContent =
-      `${student.name} | ${student.email || student.uid}`;
+      `${student.name || "Noma’lum o‘quvchi"} — ${student.email || ""}`;
 
-    el.detailTotal.textContent = student.results.length;
-    el.detailAverage.textContent = student.average + "%";
-    el.detailBest.textContent = student.best + "%";
+    el.detailTotal.textContent = detailResults.length;
+    el.detailAverage.textContent = `${average}%`;
+    el.detailBest.textContent = `${best}%`;
 
-    if (!filteredResults.length) {
+    if (!detailResults.length) {
       el.detailTable.innerHTML = `
         <tr>
-          <td colspan="6" class="results-empty">
-            Bu turdagi natijalar topilmadi.
-          </td>
+          <td colspan="6">Bu o‘quvchida natijalar mavjud emas.</td>
         </tr>
       `;
     } else {
-      el.detailTable.innerHTML = filteredResults.map((item) => {
-        const percentage = getPercentage(item);
+      el.detailTable.innerHTML = detailResults.map((item) => {
+        const score = getPercentage(item);
 
         return `
           <tr>
-            <td>${escapeHTML(item.title || "Nomsiz test")}</td>
+            <td>${escapeHTML(item.title || "Nomsiz topshiriq")}</td>
+            <td>${escapeHTML(getTypeLabel(item.type))}</td>
+            <td>—</td>
+            <td>${Number(item.correct_answers || 0)} / ${Number(item.total_questions || 0)}</td>
             <td>
-              <span class="result-type">
-                ${escapeHTML(typeLabels[item.type] || item.type || "—")}
+              <span class="result-score ${getScoreClass(score)}">
+                ${score}%
               </span>
             </td>
-            <td>
-              ${escapeHTML(levelLabels[item.level] || item.level || "—")}
-            </td>
-            <td>${item.score} / ${item.maxScore}</td>
-            <td>
-              <span class="result-score ${getScoreClass(percentage)}">
-                ${percentage}%
-              </span>
-            </td>
-            <td>${escapeHTML(formatDate(item.date))}</td>
+            <td>${escapeHTML(formatDate(item.created_at || item.date))}</td>
           </tr>
         `;
       }).join("");
     }
 
-    el.detailCount.textContent =
-      `Ko‘rsatilgan: ${filteredResults.length} ta natija`;
-
+    el.detailCount.textContent = `Jami: ${detailResults.length} ta natija`;
     el.panel.hidden = false;
-    el.panel.scrollIntoView({
-      behavior: "smooth",
-      block: "start"
-    });
+    el.panel.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function closeDetails() {
-    selectedStudentId = null;
-    el.panel.hidden = true;
+  async function openStudentDetails(userId) {
+    selectedStudentId = userId;
+
+    try {
+      const data = await apiRequest(
+        `/admin/student/${encodeURIComponent(userId)}`
+      );
+
+      const student = data.student || {};
+      const testResults = (data.tests || []).map((item) => ({
+        ...item,
+        type: "test"
+      }));
+
+      const readingResults = (data.reading || []).map((item) => ({
+        ...item,
+        type: "reading"
+      }));
+
+      const detailResults = [...testResults, ...readingResults]
+        .sort((a, b) =>
+          new Date(b.created_at || 0) - new Date(a.created_at || 0)
+        );
+
+      renderStudentDetails(student, detailResults);
+    } catch (error) {
+      showMessage(error.message);
+    }
+  }
+
+  async function loadResults() {
+    if (loading) return;
+
+    loading = true;
+    el.table.innerHTML = `
+      <tr>
+        <td colspan="7">Natijalar yuklanmoqda...</td>
+      </tr>
+    `;
+
+    try {
+      const data = await apiRequest("/admin/all?limit=100&offset=0");
+
+      results = (data.results || []).map(normalizeResult);
+      buildStudents();
+      renderStudents();
+
+      if (data.total > results.length) {
+        el.count.textContent =
+          `Ko‘rsatilmoqda: ${results.length} / ${data.total} ta natija.`;
+      }
+    } catch (error) {
+      el.table.innerHTML = `
+        <tr>
+          <td colspan="7" class="results-empty">
+            Natijalarni yuklab bo‘lmadi.
+          </td>
+        </tr>
+      `;
+      showMessage(error.message);
+    } finally {
+      loading = false;
+    }
   }
 
   function bindEvents() {
     el.search.addEventListener("input", renderStudents);
-    el.level.addEventListener("change", renderStudents);
+    el.type.addEventListener("change", renderStudents);
 
-    el.type.addEventListener("change", () => {
-      renderStudents();
-
-      if (selectedStudentId) {
-        renderStudentDetails(selectedStudentId);
-      }
+    el.level.addEventListener("change", () => {
+      showMessage(
+        "Daraja filtri API natijalarida hozircha mavjud emas.",
+        "info"
+      );
     });
 
     el.table.addEventListener("click", (event) => {
       const button = event.target.closest("[data-student-id]");
       if (!button) return;
 
-      selectedStudentId = button.dataset.studentId;
-      renderStudentDetails(selectedStudentId);
+      openStudentDetails(button.dataset.studentId);
     });
 
-    $("closeStudentDetails").addEventListener("click", closeDetails);
+    el.refresh.addEventListener("click", loadResults);
 
-    $("refreshResults").addEventListener("click", () => {
-      results = loadResults();
-      renderStudents();
-
-      if (selectedStudentId) {
-        renderStudentDetails(selectedStudentId);
-      }
+    el.close.addEventListener("click", () => {
+      selectedStudentId = null;
+      el.panel.hidden = true;
     });
   }
 
   function init() {
     bindEvents();
-    renderStudents();
-    closeDetails();
+    el.panel.hidden = true;
+    loadResults();
   }
 
   if (document.readyState === "loading") {
