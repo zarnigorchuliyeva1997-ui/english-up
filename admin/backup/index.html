@@ -6,12 +6,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#7047eb">
   <title>Backup | English Up Admin</title>
+
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="./style.css">
+
   <script type="module" src="../auth-guard.js"></script>
 </head>
+
 <body>
   <div class="admin-layout">
+
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
         <div class="brand-logo">EU</div>
@@ -48,59 +52,84 @@
     </aside>
 
     <main class="main-content">
+
       <header class="topbar">
-        <button class="menu-toggle" id="menuToggle" type="button" aria-label="Menu">☰</button>
+        <button
+          class="menu-toggle"
+          id="menuToggle"
+          type="button"
+          aria-label="Menu"
+        >☰</button>
+
         <div>
           <h1>Backup</h1>
-          <p>Data backup and recovery center</p>
+          <p>Server ma’lumotlarini zaxiralash</p>
         </div>
-        <a class="back-link" href="../index.html">Dashboard</a>
+
+        <a class="back-link" href="../index.html">
+          Dashboard
+        </a>
       </header>
 
       <section class="backup-warning">
-        <strong>Backup tizimi hali server API bilan ulanmagan.</strong>
+        <strong>Timeweb backup tizimi</strong>
         <p>
-          Hozirgi sahifa interfeys vazifasini bajaradi. Haqiqiy zaxira nusxasi
-          va tiklash imkoniyatlari backend integratsiyasidan keyin yoqiladi.
+          Backup yaratish, saqlangan nusxalarni ko‘rish va o‘chirish
+          backend API orqali bajariladi. Tiklash funksiyasi
+          backendda hozircha mavjud emas.
         </p>
+        <span id="backupConnectionStatus">
+          Server bilan aloqa tekshirilmoqda...
+        </span>
       </section>
 
       <section class="backup-summary">
+
         <article class="backup-card">
           <span>Oxirgi backup</span>
-          <strong id="lastBackup">Hozircha yo‘q</strong>
-          <small>Server backup ulanmagan</small>
+          <strong id="lastBackup">Yuklanmoqda...</strong>
+          <small>Eng so‘nggi zaxira nusxasi</small>
         </article>
 
         <article class="backup-card">
           <span>Backup nusxalari</span>
           <strong id="backupCount">0</strong>
-          <small>Saqlangan zaxira nusxalari</small>
+          <small>Serverda saqlangan nusxalar</small>
         </article>
 
         <article class="backup-card">
           <span>Tizim holati</span>
-          <strong id="backupStatus">Kutilmoqda</strong>
-          <small>Avtomatik backup yoqilmagan</small>
+          <strong id="backupStatus">Tekshirilmoqda</strong>
+          <small>Backend API holati</small>
         </article>
+
       </section>
 
       <section class="backup-actions">
+
         <article class="panel">
           <div class="panel-heading">
             <div>
               <h2>Manual backup</h2>
-              <p>Administrator tomonidan zaxira nusxasi yaratish</p>
+              <p>Yangi zaxira nusxasini yaratish</p>
             </div>
           </div>
+
           <p class="action-description">
-            Backend backup API tayyorlangandan keyin ushbu amal serverdagi
-            ma’lumotlarning zaxira nusxasini yaratadi.
+            PostgreSQL ma’lumotlar bazasining zaxira nusxasi
+            yaratiladi va Timeweb S3 omboriga saqlanadi.
           </p>
-          <button type="button" id="createBackup" disabled>
+
+          <button
+            type="button"
+            id="createBackup"
+          >
             Backup yaratish
           </button>
-          <small class="disabled-note">Backend integratsiyasidan keyin faollashadi.</small>
+
+          <small class="disabled-note">
+            Amalni faqat administrator bajarishi mumkin.
+          </small>
         </article>
 
         <article class="panel">
@@ -110,23 +139,41 @@
               <p>Oldingi zaxira nusxasidan tiklash</p>
             </div>
           </div>
+
           <p class="action-description">
-            Tiklash amali faqat tekshirilgan zaxira nusxasi tanlangandan
-            va administrator tasdiqlagandan keyin bajariladi.
+            Ma’lumotlarni tiklash API backendda hali yaratilmagan.
+            Shu sababli bu amal hozircha ishlamaydi.
           </p>
-          <button type="button" id="restoreBackup" disabled>
+
+          <button
+            type="button"
+            id="restoreBackup"
+            disabled
+          >
             Ma’lumotlarni tiklash
           </button>
-          <small class="disabled-note">Hozircha mavjud emas.</small>
+
+          <small class="disabled-note">
+            Backend restore funksiyasi mavjud emas.
+          </small>
         </article>
+
       </section>
 
       <section class="panel backup-history">
+
         <div class="panel-heading">
           <div>
             <h2>Backup history</h2>
-            <p>Yaratilgan zaxira nusxalari tarixi</p>
+            <p>Serverda saqlangan zaxira nusxalari</p>
           </div>
+
+          <button
+            type="button"
+            id="refreshBackups"
+          >
+            Yangilash
+          </button>
         </div>
 
         <div class="table-wrap">
@@ -134,60 +181,83 @@
             <thead>
               <tr>
                 <th>Backup ID</th>
+                <th>Fayl nomi</th>
                 <th>Sana</th>
-                <th>Tur</th>
+                <th>Hajmi</th>
                 <th>Holat</th>
+                <th>Amal</th>
               </tr>
             </thead>
+
             <tbody id="backupHistory">
               <tr>
-                <td colspan="4" class="empty-state">
-                  Hozircha backup tarixi mavjud emas.
+                <td colspan="6" class="empty-state">
+                  Backup ma’lumotlari yuklanmoqda...
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
+
       </section>
 
       <section class="panel backup-plan">
+
         <div class="panel-heading">
           <div>
-            <h2>Kelajakdagi backup sozlamalari</h2>
-            <p>Backend integratsiyasida sozlanadigan imkoniyatlar</p>
+            <h2>Backup imkoniyatlari</h2>
+            <p>Hozirgi backend imkoniyatlari</p>
           </div>
+        </div>
+
+        <div class="backup-setting">
+          <div>
+            <strong>Qo‘lda backup yaratish</strong>
+            <p>Administrator serverdan zaxira nusxasi yaratadi.</p>
+          </div>
+          <span class="setting-status">API mavjud</span>
+        </div>
+
+        <div class="backup-setting">
+          <div>
+            <strong>Backup ro‘yxati</strong>
+            <p>Saqlangan nusxalar PostgreSQL orqali olinadi.</p>
+          </div>
+          <span class="setting-status">API mavjud</span>
+        </div>
+
+        <div class="backup-setting">
+          <div>
+            <strong>Backupni o‘chirish</strong>
+            <p>Nusxa S3 omboridan va bazadagi ro‘yxatdan o‘chiriladi.</p>
+          </div>
+          <span class="setting-status">API mavjud</span>
         </div>
 
         <div class="backup-setting">
           <div>
             <strong>Avtomatik backup</strong>
-            <p>Belgilangan jadval asosida zaxira nusxasi yaratish.</p>
+            <p>Reja asosida avtomatik backup sozlamasi mavjud emas.</p>
           </div>
-          <span class="setting-status">Kutilmoqda</span>
+          <span class="setting-status">Mavjud emas</span>
         </div>
 
         <div class="backup-setting">
           <div>
-            <strong>Backup xavfsizligi</strong>
-            <p>Zaxira fayllariga faqat ruxsatli administrator kira olishi.</p>
+            <strong>Backupni tiklash</strong>
+            <p>Restore endpoint backendda mavjud emas.</p>
           </div>
-          <span class="setting-status">Kutilmoqda</span>
+          <span class="setting-status">Mavjud emas</span>
         </div>
 
-        <div class="backup-setting">
-          <div>
-            <strong>Tiklashdan oldin tasdiqlash</strong>
-            <p>Ma’lumotlar almashtirilishidan oldin qo‘shimcha tasdiq talab qilish.</p>
-          </div>
-          <span class="setting-status">Kutilmoqda</span>
-        </div>
       </section>
 
       <p class="backup-note">
-        Eslatma: brauzerdagi localStorage ma’lumotlari haqiqiy server backup
-        o‘rnini bosa olmaydi. Zaxira nusxalari server tomonda xavfsiz
-        yaratilishi va tekshirilishi kerak.
+        Muhim: backup yaratish uchun Timeweb serverida pg_dump,
+        PostgreSQL ulanish sozlamalari, S3 kalitlari va backups
+        jadvali to‘g‘ri sozlangan bo‘lishi kerak.
       </p>
+
     </main>
   </div>
 
