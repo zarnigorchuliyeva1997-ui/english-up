@@ -145,7 +145,6 @@ app.use("/api", (req, res, next) => {
 app.use("/api", (req, res, next) => {
   const fullPath = "/api" + req.path;
 
-  // Muhim: public API yo'llari bu tekshiruvdan o'tkazilmaydi.
   const isPublic = publicApiPaths.some(route =>
     matchesPath(fullPath, route)
   );
@@ -194,6 +193,13 @@ app.use("/api/messages", require("./backend/routes/messages"));
 app.use("/api/progress", require("./backend/routes/progress"));
 
 app.use("/api/reading", require("./backend/routes/reading"));
+
+// Reading Library API
+app.use(
+  "/api/reading-library",
+  require("./backend/routes/readingLibrary")
+);
+
 app.use("/api/results", require("./backend/routes/results"));
 app.use("/api/security", require("./backend/routes/security"));
 
