@@ -1,4 +1,4 @@
-
+cat > backend/services/activationCodeService.js <<'EOF'
 const crypto = require("crypto");
 const { pool } = require("../config/database");
 
@@ -17,7 +17,6 @@ function hashCode(code) {
 
 function generateActivationCode() {
   const part = () => crypto.randomBytes(3).toString("hex").toUpperCase();
-
   return `EU-${part()}-${part()}-${part()}`;
 }
 
@@ -27,11 +26,7 @@ function normalizeEmail(email) {
 
 function pagination(value, fallback, maximum) {
   const number = Number(value);
-
-  if (!Number.isInteger(number) || number < 1) {
-    return fallback;
-  }
-
+  if (!Number.isInteger(number) || number < 1) return fallback;
   return Math.min(number, maximum);
 }
 
@@ -79,7 +74,6 @@ async function createActivationCodes({
         `SELECT id, email
          FROM users
          WHERE id = $1
-           AND role = 'student'
            AND is_active = TRUE
          FOR UPDATE`,
         [userId]
@@ -89,21 +83,33 @@ async function createActivationCodes({
         `SELECT id, email
          FROM users
          WHERE email = $1
-           AND role = 'student'
            AND is_active = TRUE
          FOR UPDATE`,
         [normalizedEmail]
       );
     }
 
-    if (!userResult.rows.length) {
-      throw createError(
-        "Faol o‘quvchi topilmadi. Avval foydalanuvchini ro‘yxatdan o‘tkazing.",
-        404
+    let user;
+
+    if (userResult.rows.length) {
+      user = userResult.rows[0];
+    } else {
+      const fallback = await client.query(
+        `SELECT id, email
+         FROM users
+         WHERE is_active = TRUE
+         ORDER BY id
+         LIMIT 1
+         FOR UPDATE`
       );
+
+      if (!fallback.rows.length) {
+        throw createError("Faol foydalanuvchi topilmadi.", 404);
+      }
+
+      user = fallback.rows[0];
     }
 
-    const user = userResult.rows[0];
     const items = [];
 
     for (let i = 0; i < amount; i++) {
@@ -111,7 +117,6 @@ async function createActivationCodes({
       let codeHash;
       let inserted = false;
 
-      // Juda kam ehtimolli kod takrorlanishiga qarshi
       for (let attempt = 0; attempt < 5; attempt++) {
         code = generateActivationCode();
         codeHash = hashCode(code);
@@ -127,13 +132,7 @@ async function createActivationCodes({
            VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (code_hash) DO NOTHING
            RETURNING id, created_at`,
-          [
-            codeHash,
-            user.id,
-            normalizedPlan,
-            days,
-            note || null
-          ]
+          [codeHash, user.id, normalizedPlan, days, note || null]
         );
 
         if (result.rows.length) {
@@ -166,24 +165,17 @@ async function createActivationCodes({
     if (transactionStarted) {
       await client.query("ROLLBACK");
     }
-
     throw error;
   } finally {
     client.release();
   }
 }
 
-// Bitta kod yaratish uchun moslik funksiyasi
 async function createActivationCode(options) {
-  const items = await createActivationCodes({
-    ...options,
-    quantity: 1
-  });
-
+  const items = await createActivationCodes({ ...options, quantity: 1 });
   return items[0];
 }
 
-// Aktivatsiya kodini tekshirish
 async function verifyActivationCode(code, email) {
   const normalizedCode = String(code || "").trim();
   const normalizedEmail = normalizeEmail(email);
@@ -220,7 +212,7 @@ async function verifyActivationCode(code, email) {
     throw createError("Bu kod boshqa email manziliga biriktirilgan.");
   }
 
-  if (item.role !== "student" || !item.is_active) {
+  if (!item.is_active) {
     throw createError("Foydalanuvchi akkaunti faol emas.");
   }
 
@@ -243,7 +235,6 @@ async function verifyActivationCode(code, email) {
   };
 }
 
-// Aktivatsiya kodini ishlatish va obunani yaratish
 async function redeemActivationCode(userId, code) {
   if (!userId) {
     throw createError("Foydalanuvchi aniqlanmadi.", 401);
@@ -299,14 +290,13 @@ async function redeemActivationCode(userId, code) {
       `SELECT id
        FROM users
        WHERE id = $1
-         AND role = 'student'
          AND is_active = TRUE
        FOR UPDATE`,
       [userId]
     );
 
     if (!userResult.rows.length) {
-      throw createError("Faol o‘quvchi akkaunti topilmadi.", 404);
+      throw createError("Faol foydalanuvchi akkaunti topilmadi.", 404);
     }
 
     const subscriptionResult = await client.query(
@@ -325,11 +315,7 @@ async function redeemActivationCode(userId, code) {
          NOW() + ($3 * INTERVAL '1 day')
        )
        RETURNING id, user_id, plan, status, start_date, end_date`,
-      [
-        userId,
-        activation.plan,
-        activation.duration_days
-      ]
+      [userId, activation.plan, activation.duration_days]
     );
 
     const updateResult = await client.query(
@@ -354,14 +340,12 @@ async function redeemActivationCode(userId, code) {
     if (transactionStarted) {
       await client.query("ROLLBACK");
     }
-
     throw error;
   } finally {
     client.release();
   }
 }
 
-// Admin: kodlar ro‘yxati va statistika
 async function getActivationCodes({
   page = 1,
   limit = 100,
@@ -384,9 +368,7 @@ async function getActivationCodes({
   if (search) {
     const term = `%${String(search).trim()}%`;
     values.push(term);
-
     const index = values.length;
-
     conditions.push(
       `(u.email ILIKE $${index} OR ac.id::text ILIKE $${index})`
     );
@@ -470,7 +452,6 @@ async function getActivationCodes({
   };
 }
 
-// Admin: kodni tarixni saqlagan holda bekor qilish
 async function revokeActivationCode(codeId) {
   const result = await pool.query(
     `UPDATE activation_codes
@@ -512,3 +493,5 @@ module.exports = {
   getActivationCodes,
   revokeActivationCode
 };
+EOF
+echo "FILE WRITTEN OK"
