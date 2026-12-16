@@ -1,4 +1,3 @@
-cat > backend/services/activationCodeService.js <<'EOF'
 const crypto = require("crypto");
 const { pool } = require("../config/database");
 
@@ -74,6 +73,7 @@ async function createActivationCodes({
         `SELECT id, email
          FROM users
          WHERE id = $1
+           AND role = 'student'
            AND is_active = TRUE
          FOR UPDATE`,
         [userId]
@@ -83,33 +83,21 @@ async function createActivationCodes({
         `SELECT id, email
          FROM users
          WHERE email = $1
+           AND role = 'student'
            AND is_active = TRUE
          FOR UPDATE`,
         [normalizedEmail]
       );
     }
 
-    let user;
-
-    if (userResult.rows.length) {
-      user = userResult.rows[0];
-    } else {
-      const fallback = await client.query(
-        `SELECT id, email
-         FROM users
-         WHERE is_active = TRUE
-         ORDER BY id
-         LIMIT 1
-         FOR UPDATE`
+    if (!userResult.rows.length) {
+      throw createError(
+        "Faol o‘quvchi topilmadi. Avval foydalanuvchini ro‘yxatdan o‘tkazing.",
+        404
       );
-
-      if (!fallback.rows.length) {
-        throw createError("Faol foydalanuvchi topilmadi.", 404);
-      }
-
-      user = fallback.rows[0];
     }
 
+    const user = userResult.rows[0];
     const items = [];
 
     for (let i = 0; i < amount; i++) {
@@ -132,7 +120,13 @@ async function createActivationCodes({
            VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (code_hash) DO NOTHING
            RETURNING id, created_at`,
-          [codeHash, user.id, normalizedPlan, days, note || null]
+          [
+            codeHash,
+            user.id,
+            normalizedPlan,
+            days,
+            note || null
+          ]
         );
 
         if (result.rows.length) {
@@ -165,6 +159,7 @@ async function createActivationCodes({
     if (transactionStarted) {
       await client.query("ROLLBACK");
     }
+
     throw error;
   } finally {
     client.release();
@@ -172,7 +167,11 @@ async function createActivationCodes({
 }
 
 async function createActivationCode(options) {
-  const items = await createActivationCodes({ ...options, quantity: 1 });
+  const items = await createActivationCodes({
+    ...options,
+    quantity: 1
+  });
+
   return items[0];
 }
 
@@ -212,7 +211,7 @@ async function verifyActivationCode(code, email) {
     throw createError("Bu kod boshqa email manziliga biriktirilgan.");
   }
 
-  if (!item.is_active) {
+  if (item.role !== "student" || !item.is_active) {
     throw createError("Foydalanuvchi akkaunti faol emas.");
   }
 
@@ -276,7 +275,7 @@ async function redeemActivationCode(userId, code) {
     }
 
     if (activation.used_at) {
-      throw createError("Bu kod avval ishlatilgan.");
+      throw createError("Bu aktivatsiya kodi avval ishlatilgan.");
     }
 
     if (
@@ -290,13 +289,14 @@ async function redeemActivationCode(userId, code) {
       `SELECT id
        FROM users
        WHERE id = $1
+         AND role = 'student'
          AND is_active = TRUE
        FOR UPDATE`,
       [userId]
     );
 
     if (!userResult.rows.length) {
-      throw createError("Faol foydalanuvchi akkaunti topilmadi.", 404);
+      throw createError("Faol o‘quvchi akkaunti topilmadi.", 404);
     }
 
     const subscriptionResult = await client.query(
@@ -315,7 +315,11 @@ async function redeemActivationCode(userId, code) {
          NOW() + ($3 * INTERVAL '1 day')
        )
        RETURNING id, user_id, plan, status, start_date, end_date`,
-      [userId, activation.plan, activation.duration_days]
+      [
+        userId,
+        activation.plan,
+        activation.duration_days
+      ]
     );
 
     const updateResult = await client.query(
@@ -340,6 +344,7 @@ async function redeemActivationCode(userId, code) {
     if (transactionStarted) {
       await client.query("ROLLBACK");
     }
+
     throw error;
   } finally {
     client.release();
@@ -368,7 +373,9 @@ async function getActivationCodes({
   if (search) {
     const term = `%${String(search).trim()}%`;
     values.push(term);
+
     const index = values.length;
+
     conditions.push(
       `(u.email ILIKE $${index} OR ac.id::text ILIKE $${index})`
     );
@@ -493,5 +500,3 @@ module.exports = {
   getActivationCodes,
   revokeActivationCode
 };
-EOF
-echo "FILE WRITTEN OK"
